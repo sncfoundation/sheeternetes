@@ -6,6 +6,11 @@ however many zeroes we feel like, because the spreadsheet is eternal.
 
 ## [Unreleased]
 
+## [v0.0.0.0.0.7] — "No answer is not an empty answer" — 2026-12-29
+
+A node agent that loses its control plane should leave its containers alone. Ours removed
+them all. Every earlier release has this bug, so update `kubelet.sh` on every node.
+
 ### Fixed
 
 - `kubelet.sh` removed every container of its node when the apiserver was unreachable or
@@ -16,6 +21,7 @@ however many zeroes we feel like, because the spreadsheet is eternal.
   on the next tick. A valid empty list still means that the node should run nothing.
 - The Go client of the Virtual Kubelet provider and the API facade reports a reply without
   `items` as an error instead of an empty tab.
+- Built with Go 1.26.12 and `golang.org/x/net` 0.64.0, which fix published vulnerabilities.
 
 ## [v0.0.0.0.0.6] — "On change and every hour" — 2026-11-10
 
