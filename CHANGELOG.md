@@ -6,6 +6,17 @@ however many zeroes we feel like, because the spreadsheet is eternal.
 
 ## [Unreleased]
 
+### Fixed
+
+- `kubelet.sh` removed every container of its node when the apiserver was unreachable or
+  answered with an error, because a failed heartbeat was read as an empty pod list; an HTML
+  page with status 200 stopped the kubelet. Now only a valid answer with a pod list changes
+  anything on the node. No reply, a status other than 2xx, an empty body, HTML, `{"error": ...}`
+  and JSON without `pods` are logged, the containers keep running, and the kubelet asks again
+  on the next tick. A valid empty list still means that the node should run nothing.
+- The Go client of the Virtual Kubelet provider and the API facade reports a reply without
+  `items` as an error instead of an empty tab.
+
 ## [v0.0.0.0.0.6] — "On change and every hour" — 2026-11-10
 
 The cluster learned to do nothing cheaply. Apps Script counts every trigger execution

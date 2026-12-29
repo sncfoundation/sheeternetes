@@ -38,6 +38,16 @@ docker network inspect "$SK_NET" >/dev/null 2>&1 || docker network create "$SK_N
 # name of the docker container backing a pod
 cname() { echo "sk_$1"; }
 
+# The pod list from a heartbeat reply on stdin, as one line of JSON. Fails unless the
+# reply is a single JSON object without "error" whose "pods" is a list of named pods.
+# An empty list is a valid answer: this node should run nothing.
+pods_from_reply() {
+  jq -sce 'if length == 1 and (.[0] | type) == "object" and (.[0] | has("error") | not)
+              and (.[0].pods | type) == "array"
+              and all(.[0].pods[]; type == "object" and ((.name // "") | tostring) != "")
+           then .[0].pods else error("no pod list") end' 2>/dev/null
+}
+
 while true; do
   # 1) report the pods we currently run (only ours, by node label)
   running_json="$(
@@ -77,7 +87,8 @@ while true; do
   fi
 
   # 2) heartbeat + fetch desired state
-  resp="$(curl -fsSL -m 30 -X POST "$WEBAPP_URL" \
+  # The last line of $resp is the HTTP status, "000" if there was no reply.
+  resp="$(curl -sSL -m 30 -w '\n%{http_code}' -X POST "$WEBAPP_URL" \
     -H 'Content-Type: application/json' \
     -d "$(jq -n \
           --arg t "$TOKEN" --arg n "$NODE_NAME" --arg ip "$NODE_IP" \
@@ -85,9 +96,18 @@ while true; do
           --argjson pods "$running_json" \
           --arg labels "$NODE_LABELS" --arg taints "$NODE_TAINTS" \
           '{token:$t, node:$n, ip:$ip, cpu_total:$cpu, mem_total:$mem, labels:$labels, taints:$taints, pods:$pods}')" \
-    || echo '{"pods":[]}')"
+    || true)"
+  status="${resp##*$'\n'}"
+  reply="${resp%$'\n'*}"
 
-  desired="$(echo "$resp" | jq -c '.pods // []')"
+  # Like a real kubelet, change nothing without a valid answer: no reply, an HTTP
+  # error, a sign-in page served with status 200 and {"error": ...} say nothing about
+  # which pods should run. Keep the containers and ask again on the next tick.
+  if [[ "$status" != 2?? ]] || ! desired="$(printf '%s' "$reply" | pods_from_reply)"; then
+    echo "[kubelet] no pod list from the apiserver (HTTP ${status:-000}): $(printf '%s' "$reply" | head -c 200 | tr -s '[:space:]' ' ') - keeping running pods, retrying in ${INTERVAL}s" >&2
+    sleep "$INTERVAL"
+    continue
+  fi
 
   # 3) converge: start Running that are missing, remove Terminating.
   # Read the pod stream on FD 3 so docker commands in the body can't drain it.
