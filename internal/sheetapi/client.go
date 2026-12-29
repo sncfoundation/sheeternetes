@@ -145,7 +145,7 @@ func (c *Client) get(ctx context.Context, kind string, extra url.Values) ([]row,
 		return nil, err
 	}
 	var out struct {
-		Items []row  `json:"items"`
+		Items *[]row `json:"items"`
 		Error string `json:"error"`
 	}
 	if err := c.do(req, &out); err != nil {
@@ -154,7 +154,10 @@ func (c *Client) get(ctx context.Context, kind string, extra url.Values) ([]row,
 	if out.Error != "" {
 		return nil, fmt.Errorf("sheet apiserver: %s", out.Error)
 	}
-	return out.Items, nil
+	if out.Items == nil { // an empty tab is "items": []; no list at all is not an answer
+		return nil, fmt.Errorf("sheet apiserver: no items in the reply for %s", kind)
+	}
+	return *out.Items, nil
 }
 
 func (c *Client) post(ctx context.Context, body map[string]any, out any) error {

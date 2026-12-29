@@ -18,7 +18,9 @@ async function beat() {
   try {
     const res = await fetch(url, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
     const out = await res.json();
-    running = (out.pods || []).filter(p => p.desired === 'Running').map(p => p.name);
+    // like kubelet.sh: without a pod list, keep what runs
+    if (!res.ok || out.error || !Array.isArray(out.pods)) throw new Error(`no pod list (HTTP ${res.status})`);
+    running = out.pods.filter(p => p.desired === 'Running').map(p => p.name);
   } catch (e) { console.error('[fake-kubelet]', e.message); }
 }
 setInterval(beat, interval);
