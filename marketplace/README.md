@@ -117,7 +117,7 @@ make sure the check can fail.
 ## Connecting the catalog
 
 ```
-cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.1.0
+cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.0.0.0.0.8
 cozypkg add sncf.sheeternetes
 ```
 
