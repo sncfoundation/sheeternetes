@@ -40,6 +40,11 @@ function loadControlPlane(opts) {
   if (opts.scheduler) {
     codeText = codeText.replace(/const SCHEDULER = '[a-z]+';/, `const SCHEDULER = '${opts.scheduler}';`);
   }
+  // a cluster outside Google (hack/local-apiserver.js in a pod) keeps its own token
+  if (opts.token) {
+    if (!/^[A-Za-z0-9._~-]+$/.test(opts.token)) throw new Error('token: only letters, digits and ._~- are allowed');
+    codeText = codeText.replace(/const TOKEN = '[^']*';/, `const TOKEN = '${opts.token}';`);
+  }
   // Apps Script runs every .gs file of the project in one global scope, Code.gs first
   const root = path.join(__dirname, '..');
   fs.readdirSync(root).filter(f => f.endsWith('.gs') && f !== 'Code.gs').sort()
