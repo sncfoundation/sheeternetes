@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "sheeternetes-lab",
+  "type": "object",
+  "$comment": "The schema root is intentionally NOT closed: cozystack-engine injects its own keys (_cluster, _namespace) into the values of every tenant application, and with additionalProperties:false Helm rejects the values entirely. Nested objects are closed.",
+  "properties": {
+    "web":      { "type": "boolean" },
+    "replicas": { "type": "integer", "minimum": 0 },
+    "host":     { "type": "string" },
+    "ingressClassName": { "type": "string" },
+    "runner":   { "type": "boolean" },
+    "task":     { "type": "string", "enum": ["test", "labs", "scheduler"] },
+    "patch": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "content"],
+        "properties": {
+          "path":    { "type": "string", "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_./-]*$", "not": { "pattern": "\\.\\." } },
+          "content": { "type": "string" }
+        }
+      }
+    },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["web", "runner"],
+      "properties": {
+        "web":    { "type": "string", "minLength": 1 },
+        "runner": { "type": "string", "minLength": 1 }
+      }
+    },
+    "runnerResources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory"],
+      "properties": {
+        "cpu":    { "type": "string" },
+        "memory": { "type": "string" }
+      }
+    }
+  }
+}

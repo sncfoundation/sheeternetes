@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "sheeternetes-workbench",
+  "type": "object",
+  "$comment": "The schema root is intentionally NOT closed: cozystack-engine injects its own keys (_cluster, _namespace) into the values of every tenant application, and with additionalProperties:false Helm rejects the values entirely.",
+  "properties": {
+    "orchestrator": { "type": "boolean" },
+    "labs":         { "type": "boolean" },
+    "handbook":     { "type": "boolean" },
+    "mode":         { "type": "string", "enum": ["demo", "google"] },
+    "sheetSecret":  { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
+    "cluster":      { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$" },
+    "labsHost":     { "type": "string" },
+    "handbookHost": { "type": "string" },
+    "ingressClassName":  { "type": "string" },
+    "artifactPrefix":    { "type": "string", "minLength": 1 },
+    "artifactNamespace": { "type": "string", "minLength": 1 }
+  }
+}

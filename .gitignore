@@ -1,3 +1,4 @@
 .skctl.env
 .run/
 *.log
+_site/

@@ -1,0 +1,19 @@
+{{- if not .Values.image }}
+{{- if not .Values.pages }}
+{{- fail "sheeternetes-handbook: either an image with built documentation or a non-empty pages list is required" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-pages
+  labels: {{- include "sheeternetes-handbook.labels" . | nindent 4 }}
+# ⚠ Pages are encoded with toJson, not as a YAML literal block: the page text is
+# multi-line and arbitrary, and in a `|` block it would fall apart on
+# indentation, each of its lines landing in YAML at its own level. JSON is a
+# subset of YAML, so this way the value survives any text.
+data:
+  index.html: {{ include "sheeternetes-handbook.indexHtml" . | toJson }}
+  {{- range $page := .Values.pages }}
+  {{ $page.name }}.html: {{ include "sheeternetes-handbook.pageHtml" (dict "page" $page "root" $) | toJson }}
+  {{- end }}
+{{- end }}

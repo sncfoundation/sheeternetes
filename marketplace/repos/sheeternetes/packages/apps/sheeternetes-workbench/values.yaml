@@ -1,0 +1,46 @@
+##
+## @section What the environment is made of
+##
+## A meta-application: one install brings up the orchestrator, the labs and the
+## handbook. The parts are the same components of this repository, ordered by
+## artifact reference, not copies of them.
+
+## @param {bool} orchestrator=true - Sheeternetes itself.
+orchestrator: true
+
+## @param {bool} labs=true - The browser labs.
+labs: true
+
+## @param {bool} handbook=true - The handbook.
+handbook: true
+
+## @param {string} mode=demo - Where the control plane lives: `demo` (Code.gs in a pod, no Google account) or `google` (your Sheet).
+## @x-cozystack-options {enum: [demo, google]}
+mode: demo
+
+## @param {string} [sheetSecret] - google mode: Secret with the keys `url` and `token` of your Sheet.
+sheetSecret: ""
+
+## @param {string} [cluster] - Name of a tenant Kubernetes to register the Sheet in as a node. Empty means none.
+cluster: ""
+
+## @param {string} [labsHost] - External host name of the labs. Empty means no ingress is created.
+labsHost: ""
+
+## @param {string} [handbookHost] - External host name of the handbook.
+handbookHost: ""
+
+## @param {string} [ingressClassName] - Ingress class. Empty means the cluster default.
+ingressClassName: ""
+
+##
+## @section Where the chart references point
+##
+## The artifact name is <source>-<variant>-<component>, with dots replaced by
+## hyphens (internal/marketplace/naming). Change these only if the repository is renamed.
+
+## @param {string} artifactPrefix=sncf-sheeternetes-default - Common prefix of this repository's artifact names.
+artifactPrefix: sncf-sheeternetes-default
+
+## @param {string} artifactNamespace=cozy-system - Namespace that holds the artifacts of the connected repository.
+artifactNamespace: cozy-system

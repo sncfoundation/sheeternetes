@@ -1,0 +1,20 @@
+# Meta-index entry. The set of fields is fixed (cmd/cozypkg/cmd/index.go parses
+# it with strict UnmarshalStrict), so the entry type is expressed with tags, the
+# only field that takes something of your own. cozypkg search matches on name,
+# description and tags.
+name: sncf-sheeternetes
+ociRef: oci://ghcr.io/sncfoundation/sheeternetes/catalog
+version: v0.1.0
+description: Sheeternetes, a container orchestrator whose control plane is a Google Sheet, with browser labs and a handbook
+homepage: https://github.com/sncfoundation/sheeternetes
+maintainer: sncfoundation
+tags:
+  - orchestrator
+  - spreadsheet
+  - education
+  - environment
+  - documentation
+  - labs
+signing:
+  identity: https://github.com/sncfoundation/sheeternetes/.github/workflows/publish.yml@refs/heads/master
+  issuer: https://token.actions.githubusercontent.com

@@ -1,0 +1,43 @@
+## @param {bool} web=true - Serve the browser labs and the handbook over HTTP.
+web: true
+
+## @param {int} replicas=1 - Number of web replicas.
+replicas: 1
+
+## @param {string} [host] - External host name for the labs. Empty means no ingress.
+host: ""
+
+## @param {string} [ingressClassName] - Ingress class. Empty means the cluster default.
+ingressClassName: ""
+
+## @param {bool} runner=false - Run the project's test suites on your change of the control plane, as a one-off job.
+runner: false
+
+## @param {string} task=test - Which suites to run: test (every hack/test*.js), labs (the lab checks) or scheduler (the formula scheduler against the script one and the on-prem one).
+## @x-cozystack-options {enum: [test, labs, scheduler]}
+task: test
+
+## @typedef {struct} PatchFile - One file of the learner's change.
+## @field {string} path - Path inside the repository tree, e.g. Code.gs
+## @field {string} content - Full contents of the file.
+
+## @param {[]PatchFile} patch - Files laid over the repository tree before the run.
+patch: []
+
+## @typedef {struct} Images - Container images.
+## @field {string} web - Static image with the labs and the handbook.
+## @field {string} runner - Image with Node.js and the repository tree.
+
+## @param {Images} images - Container images.
+images:
+  web: ghcr.io/sncfoundation/sheeternetes/web:dev
+  runner: ghcr.io/sncfoundation/sheeternetes/control-plane:dev
+
+## @typedef {struct} Resources - CPU and memory.
+## @field {string} cpu
+## @field {string} memory
+
+## @param {Resources} runnerResources - Resources for the test job.
+runnerResources:
+  cpu: "500m"
+  memory: "512Mi"

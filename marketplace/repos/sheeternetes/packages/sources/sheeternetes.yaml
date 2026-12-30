@@ -1,0 +1,45 @@
+# The "sheeternetes" repository: the orchestrator, its labs and its handbook.
+#
+# The unit of installation is a whole repository, not a single package: the
+# parts are built and tested together. The repository is one OCI artifact, and
+# its tag is its version.
+#
+# Exactly one variant: the chart reference name is <source>-<variant>-<component>,
+# so a second variant would send every ApplicationDefinition reference to an
+# artifact that does not exist.
+#
+# One repository is enough: nothing here needs cluster-level trust. Every
+# component runs in the tenant namespace with an unprivileged pod; the Virtual
+# Kubelet talks to a tenant Kubernetes through that tenant's own kubeconfig.
+apiVersion: cozystack.io/v1alpha1
+kind: PackageSource
+metadata:
+  name: sncf.sheeternetes
+spec:
+  sourceRef:
+    kind: OCIRepository
+    name: sncf-sheeternetes
+    namespace: cozy-system
+    path: /
+  variants:
+    - name: default
+      dependsOn:
+        # provides the CRD for the ApplicationDefinitions of sheeternetes-rd
+        - cozystack.cozystack-engine
+      components:
+        # Components without an install block are published as artifacts and not
+        # installed: the user deploys them from the catalog.
+        - name: sheeternetes
+          path: apps/sheeternetes
+        - name: sheeternetes-lab
+          path: apps/sheeternetes-lab
+        - name: sheeternetes-handbook
+          path: apps/sheeternetes-handbook
+        - name: sheeternetes-workbench
+          path: apps/sheeternetes-workbench
+        # The catalog entries themselves are installed once, cluster-wide.
+        - name: sheeternetes-rd
+          path: system/sheeternetes-rd
+          install:
+            namespace: cozy-system
+            releaseName: sheeternetes-rd

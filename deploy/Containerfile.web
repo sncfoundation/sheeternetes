@@ -1,0 +1,36 @@
+# The labs and the handbook as static files on unprivileged nginx.
+# Build from the repository root:  docker build -f deploy/Containerfile.web .
+#
+# The site is built by tools/build-web.sh, the same command as GitHub Pages, so
+# the cluster serves exactly what the public site shows.
+FROM python:3.12-alpine AS build
+RUN apk add --no-cache bash && pip install --no-cache-dir markdown==3.7
+WORKDIR /src
+COPY Code.gs Runtime.gs Selftest.gs Sheetstor.gs README.md ./
+COPY docs/ docs/
+COPY hack/ hack/
+COPY web/ web/
+COPY tools/ tools/
+RUN tools/build-web.sh /site
+
+FROM nginxinc/nginx-unprivileged:1.27-alpine
+# worker_processes is pinned to one: with `auto` nginx starts a worker per core of
+# the NODE, not of the pod's limit, and on a big node they do not fit into the
+# memory limit, so the pod restarts forever. The whole configuration is supplied
+# because the image root is read-only in the pod.
+USER root
+RUN printf '%s\n' \
+  'worker_processes 1;' \
+  'error_log /dev/stderr notice;' \
+  'pid /tmp/nginx.pid;' \
+  'events { worker_connections 1024; }' \
+  'http {' \
+  '  proxy_temp_path /tmp/proxy_temp; client_body_temp_path /tmp/client_temp;' \
+  '  fastcgi_temp_path /tmp/fastcgi_temp; uwsgi_temp_path /tmp/uwsgi_temp; scgi_temp_path /tmp/scgi_temp;' \
+  '  include /etc/nginx/mime.types; default_type application/octet-stream;' \
+  '  types { text/plain gs; }' \
+  '  sendfile on; keepalive_timeout 65; access_log off;' \
+  '  server { listen 8080; server_name localhost; root /usr/share/nginx/html; index index.html; }' \
+  '}' > /etc/nginx/nginx.conf
+COPY --from=build /site /usr/share/nginx/html
+USER 101

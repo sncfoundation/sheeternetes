@@ -1,0 +1,46 @@
+{{- with .Values.virtualKubelet.cluster }}
+{{- $kubeconfig := printf "kubernetes-%s-admin-kubeconfig" . }}
+# The Sheet as one Node of the tenant Kubernetes "{{ . }}". The Virtual Kubelet
+# runs in this namespace, next to the tenant's control plane, and talks to its
+# API through the admin kubeconfig the platform keeps for addons
+# (key super-admin.svc: the in-namespace address of that API).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-vk
+  labels: {{- include "sheeternetes.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: virtual-kubelet
+spec:
+  replicas: 1            # one virtual node per spreadsheet; never run two
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "sheeternetes.selector" (dict "root" $ "component" "virtual-kubelet") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "sheeternetes.selector" (dict "root" $ "component" "virtual-kubelet") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532 }
+      containers:
+        - name: vk
+          image: {{ $.Values.images.virtualKubelet | quote }}
+          args:
+            - --nodename={{ $.Values.virtualKubelet.nodeName }}
+            - --kubeconfig=/etc/tenant/super-admin.svc
+          env:
+            {{- include "sheeternetes.sheetEnv" $ | nindent 12 }}
+            - name: VK_INTERNAL_IP   # the tenant API server reaches the kubelet API (logs) here
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+          ports: [{ name: kubelet-api, containerPort: 10250 }]
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits:   { cpu: 500m, memory: 128Mi }
+          securityContext: {{- include "sheeternetes.securityContext" $ | nindent 12 }}
+          volumeMounts:
+            - { name: tenant, mountPath: /etc/tenant, readOnly: true }
+      volumes:
+        - name: tenant
+          secret:
+            secretName: {{ $kubeconfig }}
+            items: [{ key: super-admin.svc, path: super-admin.svc }]
+{{- end }}

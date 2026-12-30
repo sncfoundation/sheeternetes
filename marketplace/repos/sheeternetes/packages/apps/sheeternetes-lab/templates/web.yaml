@@ -1,0 +1,79 @@
+{{- if .Values.web }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-web
+  labels: {{- include "sheeternetes-lab.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sheeternetes-lab
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels: {{- include "sheeternetes-lab.labels" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+      containers:
+        - name: web
+          image: {{ .Values.images.web | quote }}
+          ports: [{ name: http, containerPort: 8080 }]
+          # The labs run entirely in the browser: the pod serves static files,
+          # the control plane is fetched as source and executed by the page.
+          readinessProbe:
+            httpGet: { path: /labs/index.html, port: http }
+          livenessProbe:
+            httpGet: { path: /labs/index.html, port: http }
+            initialDelaySeconds: 10
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits:   { cpu: 200m, memory: 64Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          # Only the directories nginx writes to; the configuration ships in the image.
+          volumeMounts:
+            - { name: cache, mountPath: /var/cache/nginx }
+            - { name: run,   mountPath: /tmp }
+      volumes:
+        - { name: cache, emptyDir: {} }
+        - { name: run,   emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "sheeternetes-lab.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: sheeternetes-lab
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- if .Values.host }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "sheeternetes-lab.labels" . | nindent 4 }}
+spec:
+  {{- with .Values.ingressClassName }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port: { name: http }
+{{- end }}
+{{- end }}

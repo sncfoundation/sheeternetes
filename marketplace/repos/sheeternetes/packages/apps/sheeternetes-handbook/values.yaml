@@ -1,0 +1,37 @@
+##
+## @section What is served
+##
+
+## @param {string} title=Sheeternetes handbook - Title on the front page when the pages come from `pages`.
+title: Sheeternetes handbook
+
+## @typedef {struct} Page - One page of the handbook.
+## @field {string} name - File name without extension, also the page address.
+## @field {string} title - Title in the table of contents.
+## @field {string} body - Page text.
+
+## @param {[]Page} pages - Pages served as is, on stock nginx, when `image` is empty.
+pages: []
+
+## @param {string} image - Image with the built handbook in /usr/share/nginx/html
+## (the handbook is at /handbook/, the Russian one at /ru/handbook/). The default
+## is the catalog's own image, built from README.md and docs/ by
+## tools/build-web.sh. Empty means the pages from `pages` are served instead.
+image: ghcr.io/sncfoundation/sheeternetes/web:dev
+
+##
+## @section How it is exposed
+##
+
+## @param {int} replicas=1 - Number of replicas.
+replicas: 1
+
+## @param {string} [host] - External host name. Empty means no ingress is created.
+host: ""
+
+## @param {string} [ingressClassName] - Ingress class. Empty means the cluster default.
+ingressClassName: ""
+
+## @param {string} baseImage=nginxinc/nginx-unprivileged:1.27-alpine - Serving
+## image when there is no image of its own with documentation.
+baseImage: nginxinc/nginx-unprivileged:1.27-alpine

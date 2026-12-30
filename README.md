@@ -261,6 +261,93 @@ kind cluster runs the Virtual Kubelet against `hack/local-apiserver.js` with a r
 `kubelet.sh` and Docker, a Pod reaches Running, `kubectl logs` shows its output,
 and `kubectl delete` removes the container.
 
+## Install in Cozystack
+
+Sheeternetes ships as an external application catalog for
+[Cozystack](https://cozystack.io), a platform for building clouds. The catalog
+is one repository, published as one signed OCI artifact whose tag is its
+version, and it adds four applications to the tenant catalog:
+
+| Application | What it installs |
+| --- | --- |
+| **Sheeternetes** | the orchestrator side of a cluster: in `demo` mode the real `Code.gs` on an in-memory Sheet with simulated kubelets, in `google` mode your own Sheet; the Kubernetes API facade in front of it; and, if you name a tenant Kubernetes, the Virtual Kubelet that makes the Sheet one of its nodes |
+| **Sheeternetes Lab** | the seven browser labs below, and a one-off job that runs the test suites on your own change of `Code.gs` |
+| **Sheeternetes Handbook** | this documentation, served next to the cluster |
+| **Sheeternetes Workbench** | all three at once |
+
+Nothing in the catalog needs cluster-level trust: every pod runs unprivileged in
+the tenant namespace. The control plane of a Sheeternetes cluster is still the
+Sheet; what runs in Cozystack is what talks to it.
+
+The platform administrator connects the catalog once:
+
+```bash
+cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.1.0
+cozypkg add sncf.sheeternetes
+```
+
+With the meta-index in `marketplace/index` the short name works as well, pinned
+to the version the entry names:
+
+```console
+$ cozypkg search --index marketplace/index
+NAME               OCI REF                                           DESCRIPTION
+sncf-sheeternetes  oci://ghcr.io/sncfoundation/sheeternetes/catalog  Sheeternetes, a container orchestrator whose control plane is a Google Sheet, with browser labs and a handbook
+$ cozypkg tap --index marketplace/index sncf-sheeternetes
+```
+
+A tenant then creates the applications from the dashboard, or with `kubectl`
+against the tenant namespace. The demo needs no Google account:
+
+```yaml
+apiVersion: apps.cozystack.io/v1alpha1
+kind: SheeternetesWorkbench
+metadata:
+  name: demo
+spec:
+  mode: demo
+```
+
+With your own Sheet, store its Web App URL and token in a Secret first; the form
+takes only the Secret's name, so neither value passes through the application:
+
+```bash
+kubectl -n tenant-<name> create secret generic my-sheet \
+  --from-literal=url=https://script.google.com/macros/s/XXXX/exec \
+  --from-literal=token=your-secret
+```
+
+```yaml
+apiVersion: apps.cozystack.io/v1alpha1
+kind: Sheeternetes
+metadata:
+  name: prod
+spec:
+  mode: google
+  sheetSecret: my-sheet
+  virtualKubelet:
+    cluster: dev        # a Kubernetes application of this tenant
+    nodeName: sheet
+```
+
+The Virtual Kubelet runs in the tenant namespace, next to the control plane of
+the tenant Kubernetes, and reaches it through the `kubernetes-<cluster>-admin-kubeconfig`
+Secret that Cozystack keeps for that cluster's addons. In the tenant cluster
+the Sheet appears as the node `sheet`; a pod opts into it as described above.
+
+`kubectl` reaches the Sheet itself through the API facade; its kubeconfig is in
+the Secret `<release>-kubeconfig`:
+
+```bash
+kubectl -n tenant-<name> get secret sheeternetes-prod-kubeconfig -o jsonpath='{.data.kubeconfig}' | base64 -d > sheet.kubeconfig
+kubectl -n tenant-<name> port-forward svc/sheeternetes-prod-api 6443 &
+kubectl --kubeconfig sheet.kubeconfig get nodes
+```
+
+The labs and the handbook are also published on GitHub Pages, from the same
+build: [sncfoundation.github.io/sheeternetes](https://sncfoundation.github.io/sheeternetes/).
+How the catalog is built, checked and released: [marketplace/README.md](marketplace/README.md).
+
 ## kubectl and k9s, pointed at a spreadsheet
 
 Muscle memory is the last lock-in. The **Kubernetes API facade** serves the
@@ -437,7 +524,17 @@ minute, scale it to a silly number, then `./skctl revisions` and
 
 ## The lab
 
-Pre-baked things to deploy and watch (open the Sheet side-by-side):
+**In the browser.** Seven short labs run the real `Code.gs` in your browser, on
+the same in-memory Sheet the test harness uses, with simulated kubelets: scale a
+Deployment by editing a cell, cordon a node, node affinity, taints and
+tolerations, self-healing after a node failure, overcommit and the empty
+`chosen` cell, and the autoscaler as a tab. Each one ends with a check that says
+whether the goal is reached; `hack/test-labs.js` proves in CI that every check
+passes on a correct answer and fails on a wrong one. They are on
+[GitHub Pages](https://sncfoundation.github.io/sheeternetes/labs/), and in
+Cozystack as the Sheeternetes Lab application (`tools/build-web.sh` builds both).
+
+**On real hosts.** Pre-baked things to deploy and watch (open the Sheet side-by-side):
 
 | File | What it shows |
 | --- | --- |
@@ -472,6 +569,7 @@ node hack/test-formula-scheduler.js   # formula scheduler == script scheduler ==
 node hack/test-sheetstor.js           # volumes in cells: chunks, sha256, crash-safe generations
 node hack/test-runtime.js             # script pods: slots, webhooks, runs, secrets, backoff, budget, triggers
 node hack/test-selftest.js            # the checks of skctl selftest, on the mock Sheet
+node hack/test-labs.js                # the browser labs: each check passes on a right answer, fails on a wrong one
 ```
 
 **Against real Google Sheets** — the mock emulates only what we know about Sheets

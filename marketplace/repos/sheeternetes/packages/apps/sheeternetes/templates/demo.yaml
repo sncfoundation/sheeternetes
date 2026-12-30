@@ -1,0 +1,108 @@
+{{- if eq .Values.mode "demo" }}
+{{- $secret := printf "%s-sheet" .Release.Name }}
+# Demo mode: the real Code.gs control plane on an in-memory Sheet, the way
+# hack/local-apiserver.js runs it in CI. State lives in the pod's memory: a
+# restart starts a fresh Sheet, which the kubelets refill within a heartbeat.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+  labels: {{- include "sheeternetes.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  url: {{ printf "http://%s-apiserver.%s.svc/exec" .Release.Name .Release.Namespace | quote }}
+  token: {{ include "sheeternetes.token" (dict "root" . "name" $secret "key" "token") | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-apiserver
+  labels: {{- include "sheeternetes.labels" . | nindent 4 }}
+    app.kubernetes.io/component: apiserver
+spec:
+  replicas: 1            # one in-memory Sheet; a second replica would be a second cluster
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "sheeternetes.selector" (dict "root" . "component" "apiserver") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "sheeternetes.selector" (dict "root" . "component" "apiserver") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+        - name: apiserver
+          image: {{ .Values.images.controlPlane | quote }}
+          command: ["node", "hack/local-apiserver.js"]
+          env:
+            - { name: PORT, value: "8787" }
+            - { name: SCHEDULER, value: {{ .Values.scheduler | quote }} }
+            {{- if not .Values.samples }}
+            - { name: NO_SAMPLES, value: "1" }
+            {{- end }}
+            - name: TOKEN
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: token } }
+          ports: [{ name: http, containerPort: 8787 }]
+          readinessProbe: { tcpSocket: { port: http } }
+          livenessProbe: { tcpSocket: { port: http }, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { cpu: "1", memory: 256Mi }
+          securityContext: {{- include "sheeternetes.securityContext" . | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-apiserver
+  labels: {{- include "sheeternetes.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "sheeternetes.selector" (dict "root" . "component" "apiserver") | nindent 4 }}
+  ports: [{ name: http, port: 80, targetPort: http }]
+{{- range $i, $_ := until (int .Values.demoNodes) }}
+{{- $node := printf "node-%s" (index (list "a" "b" "c" "d" "e" "f" "g" "h") $i) }}
+---
+# A simulated kubelet (hack/fake-kubelet.js): heartbeats like kubelet.sh and
+# reports every pod it is given as Running, without Docker.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $node }}
+  labels: {{- include "sheeternetes.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kubelet
+    sheeternetes.io/node: {{ $node }}
+spec:
+  replicas: 1            # one host per node name
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "sheeternetes.selector" (dict "root" $ "component" "kubelet") | nindent 6 }}
+      sheeternetes.io/node: {{ $node }}
+  template:
+    metadata:
+      labels:
+        {{- include "sheeternetes.selector" (dict "root" $ "component" "kubelet") | nindent 8 }}
+        sheeternetes.io/node: {{ $node }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+      containers:
+        - name: kubelet
+          image: {{ $.Values.images.controlPlane | quote }}
+          command: ["node", "hack/fake-kubelet.js"]
+          env:
+            - { name: NODE_NAME, value: {{ $node | quote }} }
+            - { name: INTERVAL, value: "10" }
+            - { name: CPU_TOTAL, value: {{ $.Values.demoNodeCPU | quote }} }
+            - { name: MEM_TOTAL, value: {{ $.Values.demoNodeMemory | quote }} }
+            - name: NODE_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: WEBAPP_URL
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: url } }
+            - name: TOKEN
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: token } }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits:   { cpu: 200m, memory: 96Mi }
+          securityContext: {{- include "sheeternetes.securityContext" $ | nindent 12 }}
+{{- end }}
+{{- end }}

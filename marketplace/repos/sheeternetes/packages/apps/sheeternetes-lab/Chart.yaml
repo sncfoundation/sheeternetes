@@ -1,0 +1,7 @@
+apiVersion: v2
+name: sheeternetes-lab
+description: Sheeternetes labs in the browser on the real Code.gs control plane, plus a test run of your own change
+icon: /logos/sheeternetes-lab.svg
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
