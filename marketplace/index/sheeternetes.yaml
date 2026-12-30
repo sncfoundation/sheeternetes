@@ -4,7 +4,7 @@
 # description and tags.
 name: sncf-sheeternetes
 ociRef: oci://ghcr.io/sncfoundation/sheeternetes/catalog
-version: v0.0.0.0.0.8
+version: v0.0.0.0.0.9
 description: Sheeternetes, a container orchestrator whose control plane is a Google Sheet, with browser labs and a handbook
 homepage: https://github.com/sncfoundation/sheeternetes
 maintainer: sncfoundation
