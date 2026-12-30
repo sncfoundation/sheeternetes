@@ -58,6 +58,7 @@ apps:
       keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "image"], ["spec", "title"], ["spec", "pages"], ["spec", "replicas"], ["spec", "host"], ["spec", "ingressClassName"], ["spec", "baseImage"]]
 
   - component: sheeternetes-workbench
+    waitStrategy: legacy
     chartPath: apps/sheeternetes-workbench
     kind: SheeternetesWorkbench
     plural: sheeternetesworkbenches

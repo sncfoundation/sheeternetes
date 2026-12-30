@@ -15,6 +15,7 @@ spec:
     prefix: sheeternetes-workbench-
     labels:
       sharding.fluxcd.io/key: tenants
+    waitStrategy: legacy
     chartRef:
       kind: ExternalArtifact
       name: sncf-sheeternetes-default-sheeternetes-workbench

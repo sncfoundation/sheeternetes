@@ -446,11 +446,29 @@ def check_artifact_contents() -> None:
     report(not links, "no symlinks in the tree (flux would not pack them)")
 
 
+def check_wait_strategy() -> None:
+    """An application that renders HelmReleases must not wait for them (poller holds a helm-controller worker)."""
+    print("\nWait strategy")
+    def renders_releases(component):
+        return any("kind: HelmRelease" in t.read_text(encoding="utf-8")
+                   for t in (PKG / "apps" / component / "templates").glob("*"))
+    def waiting(docs):
+        return [d["metadata"]["name"] for d in docs
+                if renders_releases(d["metadata"]["name"]) and d["spec"]["release"].get("waitStrategy") != "legacy"]
+    docs = [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(PKG.glob("system/*-rd/cozyrds/*.yaml"))]
+    parents = [d["metadata"]["name"] for d in docs if renders_releases(d["metadata"]["name"])]
+    report(bool(parents) and not waiting(docs), f"applications that render HelmReleases use waitStrategy legacy: {parents}")
+    probe = json.loads(json.dumps(next(d for d in docs if d["metadata"]["name"] in parents)))
+    probe["spec"]["release"].pop("waitStrategy", None)
+    report(waiting([probe]) == [probe["metadata"]["name"]], "negative control: a parent without waitStrategy is recognized")
+
+
 def main() -> None:
     print("Checks of the Sheeternetes catalog")
     check_index()
     check_validate()
     check_generated()
+    check_wait_strategy()
     check_names()
     check_values_vs_schema()
     check_components_declared_twice()

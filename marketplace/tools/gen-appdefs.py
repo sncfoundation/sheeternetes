@@ -58,6 +58,10 @@ def build(repo: pathlib.Path) -> dict[str, str]:
                 "release": {
                     "prefix": app["prefix"],
                     "labels": {"sharding.fluxcd.io/key": "tenants"},
+                    # An application that renders HelmReleases must not wait for them:
+                    # the poller strategy holds a helm-controller worker until every
+                    # child is Ready, and a few such orders stall the whole shard.
+                    **({"waitStrategy": app["waitStrategy"]} if app.get("waitStrategy") else {}),
                     "chartRef": {
                         "kind": "ExternalArtifact",
                         "name": artifact_name(spec["packageSource"],
