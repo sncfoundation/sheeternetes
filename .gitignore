@@ -2,3 +2,5 @@
 .run/
 *.log
 _site/
+# sncfoundation/sheeternetes-onprem, checked out for the Calc image (deploy/Containerfile.calc)
+/onprem/

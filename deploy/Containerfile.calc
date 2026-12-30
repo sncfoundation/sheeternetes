@@ -1,0 +1,33 @@
+# Sheeternetes Calc: the cluster workbook open in LibreOffice Calc, shown in the
+# browser, with the on-prem apiserver writing into the open document over UNO.
+#
+# Build from the repository root, with sncfoundation/sheeternetes-onprem checked
+# out at the commit named in deploy/calc/onprem.ref into ./onprem (publish.yml
+# does this):
+#
+#   git clone https://github.com/sncfoundation/sheeternetes-onprem onprem
+#   git -C onprem checkout "$(cat deploy/calc/onprem.ref)"
+#   docker build -f deploy/Containerfile.calc .
+#
+# One image, three roles in one pod, all as uid 1000:
+#   /opt/calc/desktop.sh                       Xvnc + window manager + LibreOffice (UNO on 127.0.0.1)
+#   websockify --web /opt/calc/web 6080 ...    noVNC: the desktop in the browser
+#   python3 /opt/onprem/apiserver.py           the control plane, WORKBOOK=uno:/data/cluster.ods
+#   python3 /opt/calc/seed.py                  (init) lays out a new workbook
+FROM ubuntu:24.04
+RUN apt-get update \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      libreoffice-calc python3-uno python3-odf python3-openpyxl \
+      tigervnc-standalone-server tigervnc-tools matchbox-window-manager \
+      novnc websockify fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
+COPY onprem/apiserver.py onprem/storage.py onprem/unostore.py onprem/sheetgate.py onprem/LICENSE /opt/onprem/
+COPY deploy/calc/desktop.sh deploy/calc/seed.py deploy/calc/registrymodifications.xcu /opt/calc/
+RUN cp -r /usr/share/novnc /opt/calc/web
+COPY deploy/calc/index.html /opt/calc/web/index.html
+RUN python3 -c "import uno, odf, openpyxl" \
+ && python3 -m py_compile /opt/onprem/apiserver.py /opt/onprem/unostore.py /opt/calc/seed.py
+ENV HOME=/tmp/home ONPREM_DIR=/opt/onprem WORKBOOK_FILE=/data/cluster.ods
+WORKDIR /opt/onprem
+USER 1000:1000
+CMD ["/opt/calc/desktop.sh"]
