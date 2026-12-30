@@ -15,7 +15,7 @@ sncf-sheeternetes-default-sheeternetes-handbook
 | параметр | по умолчанию | что делает |
 |---|---|---|
 | `orchestrator` / `labs` / `handbook` | `true` | какие части ставить |
-| `calc` | `false` | <!-- TODO ru: also install Sheeternetes Calc --> |
+| `calc` | `false` | ставить также Sheeternetes Calc, кластер в книге LibreOffice Calc |
 | `mode` | `demo` | `demo` или `google` |
 | `sheetSecret` | `""` | google: секрет с ключами `url` и `token` |
 | `cluster` | `""` | Kubernetes тенанта, к которому таблица подключится нодой |

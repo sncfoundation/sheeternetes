@@ -549,7 +549,9 @@ def check_install() -> None:
     readme_top = "\n".join((REPO / "README.md").read_text(encoding="utf-8").splitlines()[:40])
     report("(INSTALL.md)" in readme_top, "README.md links INSTALL.md near the top")
     report("INSTALL.md" in (REPO / "tools/build-handbook.py").read_text(encoding="utf-8"), "the handbook has INSTALL.md as a chapter")
-    report("TODO ru" in ru and "INSTALL.md" in ru, "INSTALL.ru.md exists and points at the English page until it is translated")
+    report("INSTALL.md" in ru and "TODO ru" not in ru, "INSTALL.ru.md is translated and links the English page")
+    for want in ("## Что вы получите", "## В Cozystack", "## В любом Kubernetes", "## На своём компьютере", "## Если не работает"):
+        report(want in ru, f"INSTALL.ru.md has the section {want[3:]!r}")
 
 
 # ─── 6. Handbook and labs charts ────────────────────────────────────────────

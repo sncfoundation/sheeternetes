@@ -62,17 +62,15 @@ google так, как описано в основном README, где бы о�
 системой только для чтения и без capabilities, и ни один не пользуется
 ServiceAccount управляющего кластера.
 
-## Четыре приложения
-
-<!-- TODO ru: five applications now; the workbench orders Calc too with calc: true -->
+## Пять приложений
 
 | Kind | Имя в каталоге | Что это |
 | --- | --- | --- |
 | `Sheeternetes` | `sheeternetes` | сторона оркестратора, описанная выше |
 | `SheeternetesLab` | `sheeternetes-lab` | семь лабораторных в браузере и разовое задание, которое прогоняет тесты на изменённом `Code.gs` |
 | `SheeternetesHandbook` | `sheeternetes-handbook` | документация, которая открывается рядом с кластером |
-| `SheeternetesCalc` | `sheeternetes-calc` | <!-- TODO ru: a cluster whose control plane is a LibreOffice Calc workbook, with Calc in the browser --> |
-| `SheeternetesWorkbench` | `sheeternetes-workbench` | все три сразу, одним заказом |
+| `SheeternetesCalc` | `sheeternetes-calc` | кластер, у которого control plane — книга LibreOffice Calc, открытая в браузере ([её README](repos/sheeternetes/packages/apps/sheeternetes-calc/README.ru.md)) |
+| `SheeternetesWorkbench` | `sheeternetes-workbench` | Sheeternetes, лабораторные и справочник одним заказом, а с `calc: true` ещё и Calc |
 
 `ApplicationDefinition` действует на весь кластер, а в кластере могут быть
 другие каталоги со своим справочником или рабочим местом (у Forgotten Systems
@@ -172,4 +170,7 @@ Chromium, нажимая и вводя текст.
    релиз закрепляет каждый образ чартов за этим тегом и его дайджестом,
    проверяет, публикует и подписывает каталог; затем `index/sheeternetes.yaml`
    переходит на новую версию.
-   <!-- TODO ru: the release also pushes four charts to oci://ghcr.io/sncfoundation/sheeternetes/charts as 0.0.N; the READMEs and INSTALL.md move with the index, and check.py fails if one is left behind -->
+   Релиз также публикует четыре чарта, все, кроме workbench, в
+   `oci://ghcr.io/sncfoundation/sheeternetes/charts` с версией `0.0.N` для
+   релиза `v0.0.0.0.0.N`. Вместе с индексом на новую версию переходят README
+   и `INSTALL.md`, и `check.py` не пропускает файл, который отстал.
