@@ -10,6 +10,12 @@ artifactNamespace: cozy-system
 
 apps:
   - component: sheeternetes
+    # What the tenant sees of an order, as suffixes of the release name: the
+    # API services and the kubeconfig of the facade. The -sheet Secret holds
+    # the spreadsheet credentials and stays hidden.
+    shows:
+      services: [-apiserver, -api]
+      secrets: [-kubeconfig]
     chartPath: apps/sheeternetes
     kind: Sheeternetes
     plural: sheeterneteses
@@ -26,6 +32,8 @@ apps:
       keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "mode"], ["spec", "sheetSecret"], ["spec", "demoNodes"], ["spec", "demoNodeCPU"], ["spec", "demoNodeMemory"], ["spec", "samples"], ["spec", "scheduler"], ["spec", "facade"], ["spec", "virtualKubelet"], ["spec", "images"]]
 
   - component: sheeternetes-lab
+    shows:
+      services: ['']
     chartPath: apps/sheeternetes-lab
     kind: SheeternetesLab
     plural: sheeterneteslabs
@@ -42,6 +50,8 @@ apps:
       keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "web"], ["spec", "replicas"], ["spec", "host"], ["spec", "ingressClassName"], ["spec", "runner"], ["spec", "task"], ["spec", "patch"], ["spec", "images"], ["spec", "runnerResources"]]
 
   - component: sheeternetes-handbook
+    shows:
+      services: ['']
     chartPath: apps/sheeternetes-handbook
     kind: SheeternetesHandbook
     plural: sheeterneteshandbooks
@@ -58,6 +68,12 @@ apps:
       keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "image"], ["spec", "title"], ["spec", "pages"], ["spec", "replicas"], ["spec", "host"], ["spec", "ingressClassName"], ["spec", "baseImage"]]
 
   - component: sheeternetes-workbench
+    # The applications it orders, each a release <workbench>-<suffix>; the
+    # workbench shows the tenant what each part shows.
+    parts:
+      sk: sheeternetes
+      labs: sheeternetes-lab
+      docs: sheeternetes-handbook
     waitStrategy: legacy
     chartPath: apps/sheeternetes-workbench
     kind: SheeternetesWorkbench
