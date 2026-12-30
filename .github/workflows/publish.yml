@@ -8,7 +8,7 @@
 #
 # A release is started by hand from master, after the tag is pushed:
 #
-#   gh workflow run publish.yml -R sncfoundation/sheeternetes --ref master -f tag=v0.0.0.0.0.8
+#   gh workflow run publish.yml -R sncfoundation/sheeternetes --ref master -f tag=v0.0.0.0.0.9
 #
 # The signature identity is the workflow file AND the ref it ran from;
 # marketplace/index/sheeternetes.yaml names `publish.yml@refs/heads/master`, and

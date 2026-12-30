@@ -8,7 +8,7 @@ once keeps its copy (IfNotPresent), a digest names exactly the image that was
 built and signed.
 
     pin-images.py --check-dev                 every project image in the tree is :dev
-    pin-images.py --release v0.0.0.0.0.8 [--pin]    rewrite to the release tag (and digest with --pin)
+    pin-images.py --release v0.0.0.0.0.9 [--pin]    rewrite to the release tag (and digest with --pin)
 """
 import argparse
 import pathlib
