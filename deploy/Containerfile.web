@@ -6,7 +6,7 @@
 FROM python:3.12-alpine AS build
 RUN apk add --no-cache bash && pip install --no-cache-dir markdown==3.7
 WORKDIR /src
-COPY Code.gs Runtime.gs Selftest.gs Sheetstor.gs README.md ./
+COPY Code.gs Runtime.gs Selftest.gs Sheetstor.gs README.md INSTALL.md ./
 COPY docs/ docs/
 COPY hack/ hack/
 COPY web/ web/
