@@ -116,3 +116,62 @@ jobs:
         with:
           node-version: 22
       - run: hack/e2e-autoscale.sh
+
+  catalog:
+    name: Cozystack catalog (cozypkg validate + catalog checks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install flux
+        uses: fluxcd/flux2/action@main
+      # the same pinned commit as publish.yml: released binaries have no validate yet
+      - name: Build cozypkg
+        env:
+          COZYSTACK_SHA: ff52aeb44e54d5e851ca18a343e7b66a15c9e571
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none --no-checkout https://github.com/cozystack/cozystack.git /tmp/cozystack
+          git -C /tmp/cozystack checkout --quiet "$COZYSTACK_SHA"
+          ( cd /tmp/cozystack && go build -o /tmp/cozypkg ./cmd/cozypkg )
+          sudo install -m755 /tmp/cozypkg /usr/local/bin/cozypkg
+      - name: Catalog checks
+        run: |
+          pip install --quiet pyyaml jsonschema
+          CI=1 python3 marketplace/tools/check.py
+
+  site:
+    name: Labs and handbook in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the site
+        run: |
+          pip install --quiet markdown==3.7
+          tools/build-web.sh _site
+      - name: Solve the labs in Chromium
+        run: |
+          pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+          python3 tools/web-smoke.py _site
+
+  e2e-catalog:
+    name: E2E — the catalog chart in demo mode on kind
+    runs-on: ubuntu-latest
+    needs: go
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-helm@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: sheeternetes-e2e
+      - run: hack/e2e-catalog.sh

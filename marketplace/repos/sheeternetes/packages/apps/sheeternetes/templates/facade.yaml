@@ -1,0 +1,72 @@
+{{- if .Values.facade }}
+{{- $secret := printf "%s-kubeconfig" .Release.Name }}
+{{- $token := include "sheeternetes.token" (dict "root" . "name" $secret "key" "token") }}
+# The Kubernetes API in front of the Sheet (kube-facade). With a token it serves
+# HTTPS with a self-signed certificate; the kubeconfig below is for
+#   kubectl port-forward svc/{{ .Release.Name }}-api 6443
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+  labels: {{- include "sheeternetes.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  token: {{ $token | quote }}
+  kubeconfig: |
+    apiVersion: v1
+    kind: Config
+    clusters:
+      - name: sheeternetes
+        cluster:
+          server: https://127.0.0.1:6443
+          insecure-skip-tls-verify: true
+    users:
+      - name: sheeternetes
+        user:
+          token: {{ $token }}
+    contexts:
+      - name: sheeternetes
+        context: { cluster: sheeternetes, user: sheeternetes }
+    current-context: sheeternetes
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-api
+  labels: {{- include "sheeternetes.labels" . | nindent 4 }}
+    app.kubernetes.io/component: kube-facade
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {{- include "sheeternetes.selector" (dict "root" . "component" "kube-facade") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "sheeternetes.selector" (dict "root" . "component" "kube-facade") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532 }
+      containers:
+        - name: kube-facade
+          image: {{ .Values.images.facade | quote }}
+          args: ["--listen=0.0.0.0:6443"]
+          env:
+            {{- include "sheeternetes.sheetEnv" . | nindent 12 }}
+            - name: FACADE_TOKEN
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: token } }
+          ports: [{ name: https, containerPort: 6443 }]
+          readinessProbe: { tcpSocket: { port: https } }
+          livenessProbe: { tcpSocket: { port: https }, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits:   { cpu: 500m, memory: 128Mi }
+          securityContext: {{- include "sheeternetes.securityContext" . | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-api
+  labels: {{- include "sheeternetes.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "sheeternetes.selector" (dict "root" . "component" "kube-facade") | nindent 4 }}
+  ports: [{ name: https, port: 6443, targetPort: https }]
+{{- end }}

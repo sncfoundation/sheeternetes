@@ -1,0 +1,20 @@
+{{- if not (or .Values.orchestrator .Values.labs .Values.handbook) }}
+{{- fail "sheeternetes-workbench: an environment without a single part makes no sense; enable orchestrator, labs or handbook" }}
+{{- end }}
+{{- if and .Values.orchestrator (eq .Values.mode "google") (not .Values.sheetSecret) }}
+{{- fail "sheeternetes-workbench: google mode needs sheetSecret, the name of a Secret with the keys url and token" }}
+{{- end }}
+{{- $docs := list }}
+{{- if .Values.orchestrator }}
+{{- $v := dict "mode" .Values.mode "sheetSecret" .Values.sheetSecret "virtualKubelet" (dict "cluster" .Values.cluster "nodeName" "sheet") }}
+{{- $docs = append $docs (include "sheeternetes-workbench.release" (dict "root" . "suffix" "sk" "component" "sheeternetes" "values" $v)) }}
+{{- end }}
+{{- if .Values.labs }}
+{{- $v := dict "web" true "runner" false "host" .Values.labsHost "ingressClassName" .Values.ingressClassName }}
+{{- $docs = append $docs (include "sheeternetes-workbench.release" (dict "root" . "suffix" "labs" "component" "sheeternetes-lab" "values" $v)) }}
+{{- end }}
+{{- if .Values.handbook }}
+{{- $v := dict "host" .Values.handbookHost "ingressClassName" .Values.ingressClassName }}
+{{- $docs = append $docs (include "sheeternetes-workbench.release" (dict "root" . "suffix" "docs" "component" "sheeternetes-handbook" "values" $v)) }}
+{{- end }}
+{{ join "\n---\n" $docs }}

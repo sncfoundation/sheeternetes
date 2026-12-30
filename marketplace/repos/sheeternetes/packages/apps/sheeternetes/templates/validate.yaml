@@ -1,0 +1,3 @@
+{{- if and (eq .Values.mode "google") (not .Values.sheetSecret) }}
+{{- fail "sheeternetes: google mode needs sheetSecret, the name of a Secret with the keys url and token" }}
+{{- end }}

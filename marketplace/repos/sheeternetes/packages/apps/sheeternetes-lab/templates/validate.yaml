@@ -1,0 +1,3 @@
+{{- if not (or .Values.web .Values.runner) }}
+{{- fail "sheeternetes-lab: enable web, runner or both; with neither there is nothing to install" }}
+{{- end }}

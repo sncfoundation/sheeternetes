@@ -1,0 +1,17 @@
+# The control plane outside Google: Node.js with Code.gs and the hack/ harness.
+# Build from the repository root:  docker build -f deploy/Containerfile.control-plane .
+#
+# Used by the catalog in three roles, always running files of this repository
+# as they are:
+#   node hack/local-apiserver.js    the demo control plane (real Code.gs, in-memory Sheet)
+#   node hack/fake-kubelet.js       a demo kubelet without Docker
+#   node hack/test*.js              the lab runner: the test suites on a learner's change
+FROM node:22-alpine
+RUN apk add --no-cache bash curl jq
+WORKDIR /opt/sheeternetes
+COPY *.gs appsscript.json kubelet.sh skctl local-cluster.sh sheetlux ./
+COPY hack/ hack/
+COPY lab/ lab/
+COPY web/labs/ web/labs/
+USER 1000:1000
+CMD ["node", "hack/local-apiserver.js"]

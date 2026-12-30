@@ -1,0 +1,98 @@
+{{- if .Values.runner }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-patch
+  labels: {{- include "sheeternetes-lab.labels" . | nindent 4 }}
+data:
+  # Paths cannot be ConfigMap keys (slashes are not allowed), so the files are
+  # numbered and the key-to-path mapping is a separate manifest.
+  manifest: |
+    {{- range $i, $f := .Values.patch }}
+    f{{ $i }} {{ $f.path }}
+    {{- end }}
+  {{- range $i, $f := .Values.patch }}
+  f{{ $i }}: {{ $f.content | toJson }}
+  {{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-{{ .Values.task }}
+  labels: {{- include "sheeternetes-lab.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 0                 # retrying a verdict is pointless
+  ttlSecondsAfterFinished: 3600
+  activeDeadlineSeconds: 900
+  template:
+    metadata:
+      labels: {{- include "sheeternetes-lab.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      initContainers:
+        # The repository tree is copied into a volume and the change laid over it:
+        # the image root stays read-only.
+        - name: tree
+          image: {{ .Values.images.runner | quote }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              cp -a /opt/sheeternetes/. /tree/
+              if [ -s /cm/manifest ]; then
+                while read key path; do
+                  [ -n "$key" ] || continue
+                  case "$path" in /*|*..*) echo "refusing path $path"; exit 2;; esac
+                  mkdir -p "/tree/$(dirname "$path")"
+                  cp "/cm/$key" "/tree/$path"
+                  echo "  changed: $path"
+                done < /cm/manifest
+              else
+                echo "  no changes; running on the original tree"
+              fi
+          volumeMounts:
+            - { name: cm,   mountPath: /cm }
+            - { name: tree, mountPath: /tree }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+      containers:
+        - name: lab
+          image: {{ .Values.images.runner | quote }}
+          workingDir: /tree
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              case {{ .Values.task | quote }} in
+                test)      for t in hack/test*.js; do echo "== $t"; node "$t"; done ;;
+                labs)      node hack/test-labs.js ;;
+                scheduler) node hack/test-formula-scheduler.js ;;
+              esac
+              echo "VERDICT: PASS"
+          resources:
+            requests:
+              cpu: {{ .Values.runnerResources.cpu | quote }}
+              memory: {{ .Values.runnerResources.memory | quote }}
+            limits:
+              cpu: {{ .Values.runnerResources.cpu | quote }}
+              memory: {{ .Values.runnerResources.memory | quote }}
+          volumeMounts:
+            - { name: tree, mountPath: /tree }
+            - { name: tmp,  mountPath: /tmp }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - name: cm
+          configMap: { name: {{ .Release.Name }}-patch }
+        - { name: tree, emptyDir: {} }
+        - { name: tmp,  emptyDir: {} }
+{{- end }}

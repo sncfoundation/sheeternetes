@@ -1,0 +1,7 @@
+apiVersion: v2
+name: sheeternetes
+description: A container orchestrator whose control plane is a Google Sheet, with its Kubernetes API facade and a Virtual Kubelet for a tenant Kubernetes
+icon: /logos/sheeternetes.svg
+type: application
+version: 0.1.0
+appVersion: "0.0.0.0.0.7"

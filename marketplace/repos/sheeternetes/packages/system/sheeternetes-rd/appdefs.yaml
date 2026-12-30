@@ -1,0 +1,74 @@
+# What this repository shows in the Cozystack catalog.
+#
+# Application schemas are not copied here: tools/gen-appdefs.py takes them from
+# the values.schema.json of each chart. ApplicationDefinition is cluster-scoped,
+# so every name and kind carries the project name: a cluster can hold other
+# catalogs with their own handbook or workbench.
+packageSource: sncf.sheeternetes
+variant: default
+artifactNamespace: cozy-system
+
+apps:
+  - component: sheeternetes
+    chartPath: apps/sheeternetes
+    kind: Sheeternetes
+    plural: sheeterneteses
+    singular: sheeternetes
+    prefix: sheeternetes-
+    dashboard:
+      singular: Sheeternetes
+      plural: Sheeternetes
+      category: Sheet-Native Computing
+      description: A container orchestrator whose control plane is a Google Sheet, with a Kubernetes API in front of it and a Virtual Kubelet for your tenant Kubernetes
+      icon: logos/sheeternetes.svg
+      tags: [sheeternetes, orchestrator, spreadsheet, education, virtual-kubelet]
+      weight: 10
+      keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "mode"], ["spec", "sheetSecret"], ["spec", "demoNodes"], ["spec", "demoNodeCPU"], ["spec", "demoNodeMemory"], ["spec", "samples"], ["spec", "scheduler"], ["spec", "facade"], ["spec", "virtualKubelet"], ["spec", "images"]]
+
+  - component: sheeternetes-lab
+    chartPath: apps/sheeternetes-lab
+    kind: SheeternetesLab
+    plural: sheeterneteslabs
+    singular: sheeterneteslab
+    prefix: sheeternetes-lab-
+    dashboard:
+      singular: Sheeternetes Lab
+      plural: Sheeternetes Labs
+      category: Sheet-Native Computing
+      description: Seven browser labs on the real Code.gs control plane, each with a check, and a test run of your own change
+      icon: logos/sheeternetes-lab.svg
+      tags: [sheeternetes, education, labs, spreadsheet]
+      weight: 20
+      keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "web"], ["spec", "replicas"], ["spec", "host"], ["spec", "ingressClassName"], ["spec", "runner"], ["spec", "task"], ["spec", "patch"], ["spec", "images"], ["spec", "runnerResources"]]
+
+  - component: sheeternetes-handbook
+    chartPath: apps/sheeternetes-handbook
+    kind: SheeternetesHandbook
+    plural: sheeterneteshandbooks
+    singular: sheeterneteshandbook
+    prefix: sheeternetes-handbook-
+    dashboard:
+      singular: Sheeternetes Handbook
+      plural: Sheeternetes Handbooks
+      category: Sheet-Native Computing
+      description: The Sheeternetes documentation, served next to the cluster it documents
+      icon: logos/sheeternetes-handbook.svg
+      tags: [sheeternetes, documentation, education]
+      weight: 30
+      keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "image"], ["spec", "title"], ["spec", "pages"], ["spec", "replicas"], ["spec", "host"], ["spec", "ingressClassName"], ["spec", "baseImage"]]
+
+  - component: sheeternetes-workbench
+    chartPath: apps/sheeternetes-workbench
+    kind: SheeternetesWorkbench
+    plural: sheeternetesworkbenches
+    singular: sheeternetesworkbench
+    prefix: sheeternetes-workbench-
+    dashboard:
+      singular: Sheeternetes Workbench
+      plural: Sheeternetes Workbenches
+      category: Sheet-Native Computing
+      description: Sheeternetes, its labs and its handbook installed as one thing
+      icon: logos/sheeternetes-workbench.svg
+      tags: [sheeternetes, environment, meta, education]
+      weight: 5
+      keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "orchestrator"], ["spec", "labs"], ["spec", "handbook"], ["spec", "mode"], ["spec", "sheetSecret"], ["spec", "cluster"], ["spec", "labsHost"], ["spec", "handbookHost"], ["spec", "ingressClassName"]]

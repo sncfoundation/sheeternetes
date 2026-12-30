@@ -1,0 +1,7 @@
+apiVersion: v2
+name: sheeternetes-workbench
+description: Sheeternetes, its labs and its handbook installed as one thing
+icon: /logos/sheeternetes-workbench.svg
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

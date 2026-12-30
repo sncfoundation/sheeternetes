@@ -1,0 +1,7 @@
+apiVersion: v2
+name: sheeternetes-handbook
+description: The Sheeternetes handbook, served next to the cluster it documents
+icon: /logos/sheeternetes-handbook.svg
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

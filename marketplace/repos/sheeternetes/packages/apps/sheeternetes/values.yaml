@@ -1,0 +1,72 @@
+##
+## @section Where the control plane lives
+##
+
+## @param {string} mode=demo - `google`: the control plane is your Google Sheet,
+## reached through its Apps Script Web App. `demo`: the same Code.gs runs in a pod
+## on an in-memory Sheet (hack/local-apiserver.js), with simulated kubelets, so
+## nothing needs a Google account.
+## @x-cozystack-options {enum: [demo, google]}
+mode: demo
+
+## @param {string} [sheetSecret] - google mode: name of a Secret in this namespace
+## with the keys `url` (the Web App /exec URL) and `token` (TOKEN from Code.gs).
+## The values never pass through the form.
+sheetSecret: ""
+
+##
+## @section Demo mode
+##
+
+## @param {int} demoNodes=3 - Number of simulated kubelets (node-a, node-b, ...).
+## They heartbeat like kubelet.sh and report every pod they are given as Running,
+## without Docker.
+demoNodes: 3
+
+## @param {int} demoNodeCPU=4000 - CPU of each simulated node, in millicores.
+demoNodeCPU: 4000
+
+## @param {int} demoNodeMemory=8192 - Memory of each simulated node, in MiB.
+demoNodeMemory: 8192
+
+## @param {bool} samples=true - Start with the sample Deployments of setup() (nginx x3, redis x1).
+samples: true
+
+## @param {string} scheduler=formula - Who places pods: `formula` (the Pods tab
+## formula) or `script` (the same algorithm in Apps Script).
+## @x-cozystack-options {enum: [formula, script]}
+scheduler: formula
+
+##
+## @section What runs next to the Sheet
+##
+
+## @param {bool} facade=true - Serve the Kubernetes API in front of the Sheet, so
+## kubectl and k9s drive it. Its kubeconfig is in the Secret `<release>-kubeconfig`.
+facade: true
+
+## @typedef {struct} VirtualKubelet - The spreadsheet as a node of a tenant Kubernetes.
+## @field {string} cluster - Name of a Kubernetes application in this tenant. Empty means no virtual node.
+## @field {string} nodeName - Name of the node in that cluster.
+
+## @param {VirtualKubelet} virtualKubelet - Register the Sheet as one Node of a
+## tenant Kubernetes. The kubelet runs here and reaches the cluster through its
+## `kubernetes-<cluster>-admin-kubeconfig` Secret, as the platform's own addons do.
+virtualKubelet:
+  cluster: ""
+  nodeName: sheet
+
+##
+## @section Images
+##
+
+## @typedef {struct} Images - Container images.
+## @field {string} controlPlane - Node.js with Code.gs and the hack/ harness (demo mode).
+## @field {string} facade - The Kubernetes API facade.
+## @field {string} virtualKubelet - The Virtual Kubelet.
+
+## @param {Images} images - Container images.
+images:
+  controlPlane: ghcr.io/sncfoundation/sheeternetes/control-plane:dev
+  facade: ghcr.io/sncfoundation/sheeternetes/kube-facade:dev
+  virtualKubelet: ghcr.io/sncfoundation/sheeternetes/virtual-kubelet:dev
