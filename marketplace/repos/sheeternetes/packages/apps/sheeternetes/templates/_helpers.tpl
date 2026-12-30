@@ -32,9 +32,9 @@ app.kubernetes.io/component: {{ .component }}
 
 {{- define "sheeternetes.sheetEnv" -}}
 - name: SHEET_URL
-  valueFrom: { secretKeyRef: { name: {{ include "sheeternetes.sheetSecret" . }}, key: url } }
+  valueFrom: { secretKeyRef: { name: {{ include "sheeternetes.sheetSecret" . | quote }}, key: url } }
 - name: SHEET_TOKEN
-  valueFrom: { secretKeyRef: { name: {{ include "sheeternetes.sheetSecret" . }}, key: token } }
+  valueFrom: { secretKeyRef: { name: {{ include "sheeternetes.sheetSecret" . | quote }}, key: token } }
 {{- end }}
 
 {{- define "sheeternetes.securityContext" -}}

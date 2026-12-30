@@ -20,7 +20,7 @@ metadata:
 spec:
   chartRef:
     kind: ExternalArtifact
-    name: {{ include "sheeternetes-workbench.artifact" (dict "root" .root "component" .component) }}
+    name: {{ include "sheeternetes-workbench.artifact" (dict "root" .root "component" .component) | quote }}
     namespace: {{ .root.Values.artifactNamespace | quote }}
   interval: 5m
   timeout: 10m
