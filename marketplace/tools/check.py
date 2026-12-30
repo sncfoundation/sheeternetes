@@ -276,8 +276,21 @@ def check_metaapp() -> None:
     report(bool(broken) and not broken <= declared, "mutation: a shifted prefix leaves the references dangling")
     report(workbench_refs("orchestrator=false", "labs=false", "handbook=false")[0] is None, "an environment without a single part is rejected")
     report(workbench_refs("mode=google")[0] is None, "google mode without a Secret is rejected before anything is ordered")
-    report(not any("sharding.fluxcd.io/key" in (h["metadata"].get("labels") or {}) for h in hrs),
-           "the flux shard is left to the platform's webhook")
+    # Tenant releases go to the tenant helm-controller: the shared flux of
+    # cozy-fluxcd runs in the host network. Cozystack marks its own tenant
+    # releases so, and where flux-shard-operator runs its webhook rewrites the
+    # key to the tenant's shard (checked live: tenants became shard0).
+    report(bool(hrs) and all((h["metadata"].get("labels") or {}).get("sharding.fluxcd.io/key") == "tenants" for h in hrs),
+           "every part's HelmRelease carries sharding.fluxcd.io/key: tenants")
+    helpers = APPS / "sheeternetes-workbench/templates/_helpers.tpl"
+    original = helpers.read_text(encoding="utf-8")
+    try:
+        helpers.write_text(original.replace("    sharding.fluxcd.io/key: tenants\n", "", 1), encoding="utf-8")
+        _, bare = workbench_refs()
+    finally:
+        helpers.write_text(original, encoding="utf-8")
+    report(bare is not None and any("sharding.fluxcd.io/key" not in (h["metadata"].get("labels") or {}) for h in bare),
+           "mutation: a part without the shard key is caught")
     # Each part's values must pass that part's own schema: otherwise the child release fails after install.
     by_component = {"sncf-sheeternetes-default-" + c: c for c in ("sheeternetes", "sheeternetes-lab", "sheeternetes-handbook")}
     for h in hrs:
