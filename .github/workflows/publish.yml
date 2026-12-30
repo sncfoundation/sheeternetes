@@ -125,9 +125,9 @@ jobs:
               docker run --rm "$ref" node hack/test-labs.js | tail -1
               docker run --rm "$ref" node hack/test.js | tail -1 ;;
             kube-facade)
-              docker run --rm "$ref" --help 2>&1 | grep -q -- '--sheet-url' ;;
+              help=$(docker run --rm "$ref" --help 2>&1 || true); grep -q -- '--sheet-url' <<<"$help" ;;
             virtual-kubelet)
-              docker run --rm "$ref" --help 2>&1 | grep -q -- '--kubeconfig' ;;
+              help=$(docker run --rm "$ref" --help 2>&1 || true); grep -q -- '--kubeconfig' <<<"$help" ;;
           esac
           echo "- \`${{ env.PREFIX }}/${{ matrix.image.name }}:${{ needs.source.outputs.tag }}\` ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
 
