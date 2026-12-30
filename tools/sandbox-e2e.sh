@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # `check && say ok … || say no …` is safe here: say always succeeds. Helpers are
 # called through wait_for and trap, which shellcheck cannot follow.
-# shellcheck disable=SC2015,SC2317
+# shellcheck disable=SC2015,SC2317,SC2329
 #
 # End-to-end check of the Sheeternetes catalog in a live Cozystack tenant,
 # before a tag. What kind in CI (hack/e2e-catalog.sh) cannot show: the tenant's
