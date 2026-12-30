@@ -20,7 +20,7 @@ spec:
       labels: {{- include "sheeternetes.selector" (dict "root" $ "component" "virtual-kubelet") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
-      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532 }
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault }, runAsUser: 65532, runAsGroup: 65532 }
       containers:
         - name: vk
           image: {{ $.Values.images.virtualKubelet | quote }}

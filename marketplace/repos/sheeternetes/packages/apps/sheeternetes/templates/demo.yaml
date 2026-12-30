@@ -29,7 +29,7 @@ spec:
       labels: {{- include "sheeternetes.selector" (dict "root" . "component" "apiserver") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
-      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault }, runAsUser: 1000, runAsGroup: 1000 }
       containers:
         - name: apiserver
           image: {{ .Values.images.controlPlane | quote }}
@@ -84,7 +84,7 @@ spec:
         sheeternetes.io/node: {{ $node }}
     spec:
       automountServiceAccountToken: false
-      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000 }
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault }, runAsUser: 1000, runAsGroup: 1000 }
       containers:
         - name: kubelet
           image: {{ $.Values.images.controlPlane | quote }}

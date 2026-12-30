@@ -44,7 +44,7 @@ spec:
       labels: {{- include "sheeternetes.selector" (dict "root" . "component" "kube-facade") | nindent 8 }}
     spec:
       automountServiceAccountToken: false
-      securityContext: { runAsNonRoot: true, runAsUser: 65532, runAsGroup: 65532 }
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault }, runAsUser: 65532, runAsGroup: 65532 }
       containers:
         - name: kube-facade
           image: {{ .Values.images.facade | quote }}

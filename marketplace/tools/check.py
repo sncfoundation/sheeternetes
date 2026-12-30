@@ -346,6 +346,8 @@ def check_pods() -> None:
         for name, pod in pods_of(docs):
             sc = pod.get("securityContext") or {}
             report(sc.get("runAsNonRoot") is True, f"{chart} {name}: runs as non-root")
+            report((sc.get("seccompProfile") or {}).get("type") == "RuntimeDefault",
+                   f"{chart} {name}: RuntimeDefault seccomp profile (PodSecurity restricted)")
             for c in pod.get("containers", []) + pod.get("initContainers", []):
                 csc = c.get("securityContext") or {}
                 report(csc.get("allowPrivilegeEscalation") is False and (csc.get("capabilities") or {}).get("drop") == ["ALL"],
