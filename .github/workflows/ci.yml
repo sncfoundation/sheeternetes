@@ -163,6 +163,29 @@ jobs:
           python3 -m playwright install --with-deps chromium
           python3 tools/web-smoke.py _site
 
+  e2e-calc:
+    name: E2E — LibreOffice Calc as the control plane, on kind
+    # Playwright ships no browser for ubuntu 26.04 yet
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-helm@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: sheeternetes-e2e
+      - name: Playwright and Chromium
+        run: |
+          pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+      - run: SHOTS="$RUNNER_TEMP/shots" hack/e2e-calc.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: calc-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
   e2e-catalog:
     name: E2E — the catalog chart in demo mode on kind
     runs-on: ubuntu-latest
