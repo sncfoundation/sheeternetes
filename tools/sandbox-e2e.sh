@@ -51,9 +51,13 @@ wait_for() {
     sleep 5; s=$((s+5))
   done
 }
-forward() {   # forward <service> <local port> <remote port>
-  k port-forward "svc/$1" "$2:$3" >"$run/pf-$1.log" 2>&1 & pids+=($!)
-  wait_for 30 "port-forward $1" sh -c "nc -z 127.0.0.1 $2"
+free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
+forward() {   # forward <service> <variable for the local port> <remote port>
+  # A free local port each time: other port-forwards on the same machine would
+  # otherwise answer for this tenant's services.
+  local port; port=$(free_port); printf -v "$2" '%s' "$port"
+  k port-forward "svc/$1" "$port:$3" >"$run/pf-$1.log" 2>&1 & pids+=($!)
+  wait_for 30 "port-forward $1" sh -c "nc -z 127.0.0.1 $port"
 }
 
 step "installing as the tenant (images :$TAG)"
@@ -70,17 +74,17 @@ h upgrade --install "$REL-handbook" "$APPS/sheeternetes-handbook" --wait --timeo
 
 step "the demo control plane schedules onto the simulated kubelets"
 token=$(k get secret "$REL-sheet" -o jsonpath='{.data.token}' | base64 -d)
-forward "$REL-apiserver" 18787 80
-pods_running() { [ "$(curl -s "http://127.0.0.1:18787/exec?token=$token&kind=pods" | jq '[.items[] | select(.phase=="Running")] | length')" -ge 4 ]; }
-wait_for 120 "samples Running" pods_running && say ok "the samples of setup() are Running: $(curl -s "http://127.0.0.1:18787/exec?token=$token&kind=pods" | jq -r '[.items[] | "\(.name)@\(.node)"] | join(" ")')" \
+forward "$REL-apiserver" P_API 80
+pods_running() { [ "$(curl -s "http://127.0.0.1:$P_API/exec?token=$token&kind=pods" | jq '[.items[] | select(.phase=="Running")] | length')" -ge 4 ]; }
+wait_for 120 "samples Running" pods_running && say ok "the samples of setup() are Running: $(curl -s "http://127.0.0.1:$P_API/exec?token=$token&kind=pods" | jq -r '[.items[] | "\(.name)@\(.node)"] | join(" ")')" \
   || say no "the samples did not reach Running"
-[ "$(curl -s "http://127.0.0.1:18787/exec?token=CHANGE_ME_super_secret&kind=pods" | jq -r .error)" = unauthorized ] \
+[ "$(curl -s "http://127.0.0.1:$P_API/exec?token=CHANGE_ME_super_secret&kind=pods" | jq -r .error)" = unauthorized ] \
   && say ok "the default token of Code.gs is refused" || say no "the default token of Code.gs is accepted"
 
 step "kubectl through the facade"
 k get secret "$REL-kubeconfig" -o jsonpath='{.data.kubeconfig}' | base64 -d > "$run/sheet.kubeconfig"
-forward "$REL-api" 16443 6443
-sed -i 's#https://127.0.0.1:6443#https://127.0.0.1:16443#' "$run/sheet.kubeconfig"
+forward "$REL-api" P_FACADE 6443
+sed -i "s#https://127.0.0.1:6443#https://127.0.0.1:$P_FACADE#" "$run/sheet.kubeconfig"
 out=$(kubectl --kubeconfig "$run/sheet.kubeconfig" get pods 2>&1)
 printf '    %s\n' "${out//$'\n'/$'\n'    }"
 echo "$out" | grep -q nginx && say ok "kubectl get pods answers from the Sheet" || say no "the facade did not list the pods"
@@ -101,11 +105,11 @@ if [ -n "$CLUSTER" ]; then
 fi
 
 step "the labs and the handbook in a browser"
-forward "$REL-lab" 18080 80
-python3 "$HERE/tools/web-smoke.py" "http://127.0.0.1:18080" ${SHOTS:+--shots "$SHOTS"} | sed 's/^/  /'
+forward "$REL-lab" P_LAB 80
+python3 "$HERE/tools/web-smoke.py" "http://127.0.0.1:$P_LAB" ${SHOTS:+--shots "$SHOTS"} | sed 's/^/  /'
 [ "${PIPESTATUS[0]}" = 0 ] && say ok "every lab starts from the cluster and the solved ones pass" || say no "web smoke failed"
-forward "$REL-handbook" 18081 80
-curl -sf http://127.0.0.1:18081/handbook/install-in-cozystack.html | grep -q "cozypkg tap" \
+forward "$REL-handbook" P_BOOK 80
+curl -sf "http://127.0.0.1:$P_BOOK/handbook/install-in-cozystack.html" | grep -q "cozypkg tap" \
   && say ok "the handbook serves its Cozystack chapter" || say no "the handbook does not serve its chapters"
 
 step "the runner checks a change: the original Code.gs passes, a broken one fails"
