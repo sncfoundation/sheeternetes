@@ -1,0 +1,49 @@
+# The labs and the handbook on GitHub Pages: the same site the catalog's web
+# image serves in a cluster, built by the same tools/build-web.sh.
+name: pages
+
+on:
+  push:
+    branches: [master]
+    paths: ['web/**', 'README.md', 'docs/**', 'Code.gs', 'Runtime.gs', 'Selftest.gs', 'Sheetstor.gs',
+            'hack/sheet-mock.js', 'hack/gas-fakes.js', 'hack/formula-port.js',
+            'tools/build-web.sh', 'tools/build-handbook.py', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The lab checks pass and fail where they should
+        run: node hack/test-labs.js
+      - name: Build the site
+        run: |
+          pip install --quiet markdown==3.7
+          tools/build-web.sh _site
+      - name: Open every lab in a browser
+        run: |
+          pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+          python3 tools/web-smoke.py _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
