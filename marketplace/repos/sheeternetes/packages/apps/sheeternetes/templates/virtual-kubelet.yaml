@@ -25,7 +25,7 @@ spec:
         - name: vk
           image: {{ $.Values.images.virtualKubelet | quote }}
           args:
-            - --nodename={{ $.Values.virtualKubelet.nodeName }}
+            - {{ printf "--nodename=%s" $.Values.virtualKubelet.nodeName | quote }}
             - --kubeconfig=/etc/tenant/super-admin.svc
           env:
             {{- include "sheeternetes.sheetEnv" $ | nindent 12 }}

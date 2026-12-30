@@ -18,7 +18,7 @@ data:
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: {{ .Release.Name }}-{{ .Values.task }}
+  name: {{ printf "%s-%s" .Release.Name .Values.task | quote }}
   labels: {{- include "sheeternetes-lab.labels" . | nindent 4 }}
 spec:
   backoffLimit: 0                 # retrying a verdict is pointless
