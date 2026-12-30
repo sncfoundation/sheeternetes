@@ -60,7 +60,7 @@ jobs:
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
-  # The four images the charts run. check.py requires every image a chart names
+  # The five images the charts run. check.py requires every image a chart names
   # to be in this matrix.
   images:
     needs: source
@@ -78,10 +78,21 @@ jobs:
             file: kube-facade/Dockerfile
           - name: virtual-kubelet
             file: virtual-kubelet/Dockerfile
+          - name: calc
+            file: deploy/Containerfile.calc
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.source.outputs.ref }}
+      # The Calc image carries the on-prem apiserver, at the commit the tree names.
+      - name: Check out sheeternetes-onprem
+        if: matrix.image.name == 'calc'
+        run: |
+          set -euo pipefail
+          ref=$(cat deploy/calc/onprem.ref)
+          [[ $ref =~ ^[0-9a-f]{40}$ ]] || { echo "deploy/calc/onprem.ref is not a commit: $ref"; exit 1; }
+          git clone --quiet https://github.com/sncfoundation/sheeternetes-onprem onprem
+          git -C onprem checkout --quiet "$ref"
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
@@ -128,6 +139,12 @@ jobs:
               help=$(docker run --rm "$ref" --help 2>&1 || true); grep -q -- '-sheet-url' <<<"$help" ;;
             virtual-kubelet)
               help=$(docker run --rm "$ref" --help 2>&1 || true); grep -q -- '-kubeconfig' <<<"$help" ;;
+            calc)
+              # LibreOffice, the UNO bridge, the VNC server, noVNC, and an apiserver that
+              # lays out a workbook, all as the user the chart runs.
+              docker run --rm --user 1000:1000 "$ref" soffice --version
+              docker run --rm --user 1000:1000 "$ref" sh -c 'command -v Xvnc vncpasswd websockify matchbox-window-manager >/dev/null && test -s /opt/calc/web/vnc.html && test -s /opt/calc/web/index.html'
+              docker run --rm --user 1000:1000 -e WORKBOOK_FILE=/tmp/c.ods "$ref" sh -c 'python3 /opt/calc/seed.py && python3 -c "import sys; sys.path.insert(0, \"/opt/onprem\"); import unostore, storage; wb = storage.load(\"/tmp/c.ods\"); assert wb[\"Deployments\"][\"A2\"].value == \"nginx\""' ;;
           esac
           echo "- \`${{ env.PREFIX }}/${{ matrix.image.name }}:${{ needs.source.outputs.tag }}\` ${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -191,3 +208,32 @@ jobs:
           cosign verify --certificate-identity "${{ needs.source.outputs.identity }}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com "$ref" >/dev/null
           echo "- \`$ref\` published and its signature verified" >> "$GITHUB_STEP_SUMMARY"
+      # For a Kubernetes without Cozystack (INSTALL.md): the same charts, with the
+      # images of this release, as OCI charts. Releases only: dev moves every build.
+      - name: Publish the charts for helm
+        if: needs.source.outputs.tag != 'dev'
+        run: |
+          set -euo pipefail
+          export HELM_REGISTRY_CONFIG="$HOME/.docker/config.json"   # the login above
+          for package in $(marketplace/tools/charts.sh "${{ needs.source.outputs.tag }}" "$RUNNER_TEMP/charts"); do
+            chart=$(helm show chart "$package" | sed -n 's/^name: //p')
+            version=$(helm show chart "$package" | sed -n 's/^version: //p')
+            helm push "$package" "oci://${{ env.PREFIX }}/charts"
+            digest=$(docker buildx imagetools inspect "${{ env.PREFIX }}/charts/$chart:$version" --format '{{.Manifest.Digest}}')
+            cosign sign --yes "${{ env.PREFIX }}/charts/$chart@$digest"
+            echo "- \`${{ env.PREFIX }}/charts/$chart:$version\` $digest" >> "$GITHUB_STEP_SUMMARY"
+          done
+      # ghcr.io creates a new package as private: somebody makes each one public once,
+      # in its settings, and until then this step fails and says which.
+      - name: Everybody can pull the charts
+        if: needs.source.outputs.tag != 'dev'
+        run: |
+          set -euo pipefail
+          docker logout ghcr.io
+          private=
+          for package in "$RUNNER_TEMP"/charts/*.tgz; do
+            chart=$(helm show chart "$package" | sed -n 's/^name: //p')
+            version=$(helm show chart "$package" | sed -n 's/^version: //p')
+            helm show chart "oci://${{ env.PREFIX }}/charts/$chart" --version "$version" >/dev/null 2>&1 || private="$private $chart"
+          done
+          [ -z "$private" ] || { echo "::error::make these packages public in their settings:$private"; exit 1; }

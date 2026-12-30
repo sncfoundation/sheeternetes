@@ -1,5 +1,5 @@
-{{- if not (or .Values.orchestrator .Values.labs .Values.handbook) }}
-{{- fail "sheeternetes-workbench: an environment without a single part makes no sense; enable orchestrator, labs or handbook" }}
+{{- if not (or .Values.orchestrator .Values.labs .Values.handbook .Values.calc) }}
+{{- fail "sheeternetes-workbench: an environment without a single part makes no sense; enable orchestrator, labs, handbook or calc" }}
 {{- end }}
 {{- if and .Values.orchestrator (eq .Values.mode "google") (not .Values.sheetSecret) }}
 {{- fail "sheeternetes-workbench: google mode needs sheetSecret, the name of a Secret with the keys url and token" }}
@@ -16,5 +16,9 @@
 {{- if .Values.handbook }}
 {{- $v := dict "host" .Values.handbookHost "ingressClassName" .Values.ingressClassName }}
 {{- $docs = append $docs (include "sheeternetes-workbench.release" (dict "root" . "suffix" "docs" "component" "sheeternetes-handbook" "values" $v)) }}
+{{- end }}
+{{- if .Values.calc }}
+{{- $v := dict "host" .Values.calcHost "ingressClassName" .Values.ingressClassName }}
+{{- $docs = append $docs (include "sheeternetes-workbench.release" (dict "root" . "suffix" "calc" "component" "sheeternetes-calc" "values" $v)) }}
 {{- end }}
 {{ join "\n---\n" $docs }}

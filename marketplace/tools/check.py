@@ -189,7 +189,7 @@ def check_names() -> None:
                         and d["spec"]["application"]["kind"].startswith("Sheeternetes")
                         and d["spec"]["release"]["prefix"].startswith("sheeternetes-"))]
     docs = [yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted((PKG / "system/sheeternetes-rd/cozyrds").glob("*.yaml"))]
-    report(len(docs) == 4 and not bad_names(docs), f"all {len(docs)} catalog entries carry the project name: {[d['metadata']['name'] for d in docs]}")
+    report(len(docs) == 5 and not bad_names(docs), f"all {len(docs)} catalog entries carry the project name: {[d['metadata']['name'] for d in docs]}")
     probe = json.loads(json.dumps(docs[0]))
     probe["metadata"]["name"] = "handbook"
     report(bad_names([probe]) == ["handbook"], "negative control: a bare name is recognized")
@@ -255,7 +255,13 @@ def check_metaapp() -> None:
     report(not any("sharding.fluxcd.io/key" in (h["metadata"].get("labels") or {}) for h in hrs),
            "the flux shard is left to the platform's webhook")
     # Each part's values must pass that part's own schema: otherwise the child release fails after install.
-    by_component = {"sncf-sheeternetes-default-" + c: c for c in ("sheeternetes", "sheeternetes-lab", "sheeternetes-handbook")}
+    by_component = {"sncf-sheeternetes-default-" + c: c for c in ("sheeternetes", "sheeternetes-lab", "sheeternetes-handbook", "sheeternetes-calc")}
+    refs4, hrs4 = workbench_refs("calc=true", "calcHost=calc.example.org")
+    report(refs4 is not None and len(refs4) == 4 and "sncf-sheeternetes-default-sheeternetes-calc" in refs4,
+           "calc=true adds Sheeternetes Calc as a fourth part")
+    report(workbench_refs("orchestrator=false", "labs=false", "handbook=false", "calc=true")[0] is not None,
+           "Calc alone is an environment")
+    hrs = hrs + [h for h in hrs4 if h["metadata"]["name"].endswith("-calc")]
     for h in hrs:
         comp = by_component.get(h["spec"]["chartRef"]["name"])
         schema = json.loads((APPS / comp / "values.schema.json").read_text(encoding="utf-8"))
@@ -338,7 +344,7 @@ def check_orchestrator() -> None:
 def check_pods() -> None:
     print("\nPods")
     sets = {"sheeternetes": ["virtualKubelet.cluster=dev"], "sheeternetes-lab": ["runner=true"],
-            "sheeternetes-handbook": [], "sheeternetes-workbench": []}
+            "sheeternetes-handbook": [], "sheeternetes-workbench": [], "sheeternetes-calc": ["persistence.enabled=true"]}
     for chart, s in sets.items():
         docs, err = render(chart, *s)
         if docs is None:
@@ -378,6 +384,117 @@ def check_images() -> None:
     report(r.returncode == 0, "in the tree every project image points at dev, the tag the sandbox builds" + (f": {r.stdout.strip()}" if r.returncode else ""))
     cf = (REPO / "deploy/Containerfile.web").read_text(encoding="utf-8")
     report("worker_processes 1;" in cf, "the serving image pins one nginx worker, not one per node core")
+
+
+# ─── 5b. Sheeternetes Calc ──────────────────────────────────────────────────
+CALC_URL = "uno:/data/cluster.ods"
+
+
+def calc_writers(docs: list[dict]) -> list[str]:
+    """Who writes the workbook file. One writer is the design: LibreOffice holds the
+    document, the apiserver reaches it over UNO (WORKBOOK=uno:...). An apiserver with a
+    file backend over the same volume is a second writer, and the two lose each other's
+    updates."""
+    out = []
+    for name, pod in pods_of(docs):
+        for c in pod.get("containers", []):
+            env = {e["name"]: e.get("value") for e in c.get("env", [])}
+            mounts = {m["mountPath"] for m in c.get("volumeMounts", [])}
+            if c["name"] == "libreoffice" and "/data" in mounts:
+                out.append(f"{name}/libreoffice")
+            if "WORKBOOK" in env and not str(env["WORKBOOK"]).startswith("uno:") and "/data" in mounts:
+                out.append(f"{name}/{c['name']} (file backend {env['WORKBOOK']})")
+    return out
+
+
+def check_calc() -> None:
+    print("\nSheeternetes Calc")
+    docs, err = render("sheeternetes-calc", release="sheeternetes-calc-demo")
+    report(docs is not None, f"renders with the defaults {err}")
+    if not docs:
+        return
+    deps = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Deployment"}
+    report(set(deps) == {"sheeternetes-calc-demo", "sheeternetes-calc-demo-api", "sheeternetes-calc-demo-node-a",
+                         "sheeternetes-calc-demo-node-b", "sheeternetes-calc-demo-node-c"},
+           f"the Calc pod, the API facade and three simulated kubelets ({sorted(deps)})")
+    calc = deps["sheeternetes-calc-demo"]
+    pod = calc["spec"]["template"]["spec"]
+    names = [c["name"] for c in pod["containers"]]
+    report(names == ["libreoffice", "novnc", "apiserver"] and [c["name"] for c in pod["initContainers"]] == ["seed"],
+           f"one pod around one document: {names}, seeded by an init container")
+    report(calc["spec"]["replicas"] == 1 and calc["spec"]["strategy"]["type"] == "Recreate",
+           "one replica and Recreate: never two LibreOffice processes on one workbook")
+    api = next(c for c in pod["containers"] if c["name"] == "apiserver")
+    env = {e["name"]: e.get("value") for e in api["env"]}
+    report(env.get("WORKBOOK") == CALC_URL and "host=127.0.0.1" in env.get("UNO_CONNECT", ""),
+           f"the apiserver writes into the open document over UNO on the loopback ({env.get('WORKBOOK')})")
+    report(calc_writers(docs) == ["Deployment/sheeternetes-calc-demo/libreoffice"],
+           "LibreOffice is the only writer of the workbook file")
+    probe = json.loads(json.dumps(docs))
+    for d in probe:
+        for c in ((d.get("spec") or {}).get("template") or {}).get("spec", {}).get("containers", []):
+            for e in c.get("env", []):
+                if e["name"] == "WORKBOOK":
+                    e["value"] = "/data/cluster.ods"
+    report(len(calc_writers(probe)) == 2, "negative control: an apiserver with a file backend on the same volume is a second writer")
+    desktop = (REPO / "deploy/calc/desktop.sh").read_text(encoding="utf-8")
+    report("host=127.0.0.1,port=$UNO_PORT" in desktop and "-localhost=1" in desktop,
+           "UNO and VNC listen on 127.0.0.1 only: other pods reach the cluster through the apiserver and noVNC")
+    report(all(c["securityContext"].get("readOnlyRootFilesystem") is True for c in pod["containers"] + pod["initContainers"]),
+           "every container of the Calc pod has a read-only root")
+    vol = next(v for v in pod["volumes"] if v["name"] == "data")
+    report("emptyDir" in vol and not any(d["kind"] == "PersistentVolumeClaim" for d in docs),
+           "by default the workbook is on an emptyDir and no volume is claimed")
+    pv, _ = render("sheeternetes-calc", "persistence.enabled=true", "persistence.storageClass=replicated", release="sheeternetes-calc-demo")
+    pvc = next((d for d in pv or [] if d["kind"] == "PersistentVolumeClaim"), None)
+    pvol = next((v for d in pv or [] if d["kind"] == "Deployment" and d["metadata"]["name"] == "sheeternetes-calc-demo"
+                 for v in d["spec"]["template"]["spec"]["volumes"] if v["name"] == "data"), {})
+    report(pvc is not None and pvc["spec"].get("storageClassName") == "replicated"
+           and (pvol.get("persistentVolumeClaim") or {}).get("claimName") == pvc["metadata"]["name"]
+           and pvc["metadata"]["annotations"].get("helm.sh/resource-policy") == "keep",
+           "persistence.enabled claims a volume of the given class, mounts it, and keeps it on uninstall")
+    secrets = {d["metadata"]["name"]: d for d in docs if d["kind"] == "Secret"}
+    report(secret_refs(docs) <= set(secrets), f"every secret reference points at a Secret the chart renders ({sorted(secret_refs(docs))})")
+    sd = secrets["sheeternetes-calc-demo-sheet"]["stringData"]
+    report(sd["url"] == "http://sheeternetes-calc-demo-apiserver.tenant-x.svc/" and len(sd["token"]) == 40 and len(sd["vncPassword"]) == 8,
+           "the apiserver URL is in-namespace, the token (40) and the VNC password (8, the VNC limit) are generated")
+    facade = deps["sheeternetes-calc-demo-api"]["spec"]["template"]["spec"]["containers"][0]
+    report("--resource-version=counter" in facade["args"], "the facade counts resourceVersions: a workbook has no Google version history")
+    kub = [d for n, d in deps.items() if "-node-" in n]
+    report(all(d["spec"]["template"]["spec"]["containers"][0]["command"] == ["node", "hack/fake-kubelet.js"] for d in kub),
+           "the simulated kubelets are hack/fake-kubelet.js")
+    none, _ = render("sheeternetes-calc", "demoNodes=0", "facade=false")
+    report(none is not None and [d["metadata"]["name"] for d in none if d["kind"] == "Deployment"] == ["t"],
+           "demoNodes=0 and facade=false leave only the Calc pod, for real kubelet.sh hosts")
+    for bad in ("screen=big", "demoNodes=9", "persistence.size=lots", "resources.cpu=all"):
+        report(render("sheeternetes-calc", bad)[0] is None, f"mutation: {bad} is refused by the schema")
+    schema = json.loads((APPS / "sheeternetes-calc/values.schema.json").read_text(encoding="utf-8"))
+    leaked = [k for k in json.dumps(schema).split('"') if k.lower() in ("token", "url", "password", "vncpassword")]
+    report(not leaked, "no credential field in the form: the token and the VNC password are generated into a Secret")
+    ingress, _ = render("sheeternetes-calc", "host=calc.example.org")
+    report(any(d["kind"] == "Ingress" and d["spec"]["rules"][0]["host"] == "calc.example.org" for d in ingress or []),
+           "a host renders an Ingress to the Calc page")
+    cf = (REPO / "deploy/Containerfile.calc").read_text(encoding="utf-8")
+    report("onprem/unostore.py" in cf and "USER 1000:1000" in cf, "the Calc image carries the UNO backend and runs as uid 1000")
+    ref = (REPO / "deploy/calc/onprem.ref").read_text(encoding="utf-8").strip()
+    report(re.fullmatch(r"[0-9a-f]{40}", ref) is not None, f"the on-prem apiserver is pinned to a commit ({ref[:12]})")
+    for f in ("deploy/calc/desktop.sh", "deploy/calc/seed.py", "deploy/calc/registrymodifications.xcu", "deploy/calc/index.html", "tools/calc-smoke.py"):
+        report((REPO / f).is_file(), f"{f} exists in the tree the image and the tests are built from")
+
+
+def check_charts_for_helm() -> None:
+    print("\nOCI charts for a Kubernetes without Cozystack")
+    with tempfile.TemporaryDirectory() as t:
+        r = run(["bash", "tools/charts.sh", "v0.0.0.0.0.9", t])
+        made = sorted(pathlib.Path(p).name for p in r.stdout.split())
+        report(r.returncode == 0 and made == ["sheeternetes-0.0.9.tgz", "sheeternetes-calc-0.0.9.tgz",
+                                              "sheeternetes-handbook-0.0.9.tgz", "sheeternetes-lab-0.0.9.tgz"],
+               f"release v0.0.0.0.0.9 packages four charts as version 0.0.9: {made}")
+        r = run(["bash", "tools/charts.sh", "dev", t])
+        report(r.returncode != 0, "mutation: dev is not a release and is not published as a chart")
+    wf = (REPO / ".github/workflows/publish.yml").read_text(encoding="utf-8")
+    report("tools/charts.sh" in wf and "helm push" in wf and "needs.source.outputs.tag != 'dev'" in wf,
+           "publish.yml pushes and signs the charts on a release")
 
 
 # ─── 6. Handbook and labs charts ────────────────────────────────────────────
@@ -474,6 +591,8 @@ def main() -> None:
     check_components_declared_twice()
     check_metaapp()
     check_orchestrator()
+    check_calc()
+    check_charts_for_helm()
     check_pods()
     check_images()
     check_handbook()

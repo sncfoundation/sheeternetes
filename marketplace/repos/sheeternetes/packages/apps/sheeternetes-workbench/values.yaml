@@ -14,6 +14,9 @@ labs: true
 ## @param {bool} handbook=true - The handbook.
 handbook: true
 
+## @param {bool} calc=false - Sheeternetes Calc: a second cluster whose control plane is a LibreOffice Calc workbook, open in the browser.
+calc: false
+
 ## @param {string} mode=demo - Where the control plane lives: `demo` (Code.gs in a pod, no Google account) or `google` (your Sheet).
 ## @x-cozystack-options {enum: [demo, google]}
 mode: demo
@@ -29,6 +32,9 @@ labsHost: ""
 
 ## @param {string} [handbookHost] - External host name of the handbook.
 handbookHost: ""
+
+## @param {string} [calcHost] - External host name of the Calc page.
+calcHost: ""
 
 ## @param {string} [ingressClassName] - Ingress class. Empty means the cluster default.
 ingressClassName: ""

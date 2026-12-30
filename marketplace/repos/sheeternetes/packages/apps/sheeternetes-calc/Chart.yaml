@@ -1,0 +1,7 @@
+apiVersion: v2
+name: sheeternetes-calc
+description: A Sheeternetes cluster whose control plane is a LibreOffice Calc workbook, open in your browser
+icon: /logos/sheeternetes-calc.svg
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

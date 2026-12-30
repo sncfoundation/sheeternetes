@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "sheeternetes-calc",
+  "type": "object",
+  "$comment": "The schema root is intentionally NOT closed: cozystack-engine injects its own keys (_cluster, _namespace) into the values of every tenant application, and with additionalProperties:false Helm rejects the values entirely. Nested objects are closed.",
+  "properties": {
+    "samples": { "type": "boolean" },
+    "persistence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "size", "storageClass"],
+      "properties": {
+        "enabled":      { "type": "boolean" },
+        "size":         { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(Mi|Gi|Ti)$" },
+        "storageClass": { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" }
+      }
+    },
+    "screen":           { "type": "string", "pattern": "^[1-9][0-9]{2,3}x[1-9][0-9]{2,3}$" },
+    "host":             { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
+    "ingressClassName": { "type": "string" },
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpu", "memory"],
+      "properties": {
+        "cpu":    { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?m?$" },
+        "memory": { "type": "string", "pattern": "^[0-9]+(Mi|Gi)$" }
+      }
+    },
+    "demoNodes":      { "type": "integer", "minimum": 0, "maximum": 8 },
+    "demoNodeCPU":    { "type": "integer", "minimum": 100 },
+    "demoNodeMemory": { "type": "integer", "minimum": 64 },
+    "facade":         { "type": "boolean" },
+    "images": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calc", "controlPlane", "facade"],
+      "properties": {
+        "calc":         { "type": "string", "minLength": 1 },
+        "controlPlane": { "type": "string", "minLength": 1 },
+        "facade":       { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

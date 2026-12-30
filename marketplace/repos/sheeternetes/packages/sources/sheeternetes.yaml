@@ -31,6 +31,8 @@ spec:
         # installed: the user deploys them from the catalog.
         - name: sheeternetes
           path: apps/sheeternetes
+        - name: sheeternetes-calc
+          path: apps/sheeternetes-calc
         - name: sheeternetes-lab
           path: apps/sheeternetes-lab
         - name: sheeternetes-handbook

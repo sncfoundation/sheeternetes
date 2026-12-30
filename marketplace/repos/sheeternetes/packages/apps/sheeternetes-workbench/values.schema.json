@@ -7,11 +7,13 @@
     "orchestrator": { "type": "boolean" },
     "labs":         { "type": "boolean" },
     "handbook":     { "type": "boolean" },
+    "calc":         { "type": "boolean" },
     "mode":         { "type": "string", "enum": ["demo", "google"] },
     "sheetSecret":  { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
     "cluster":      { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$" },
     "labsHost":     { "type": "string" },
     "handbookHost": { "type": "string" },
+    "calcHost":     { "type": "string", "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$" },
     "ingressClassName":  { "type": "string" },
     "artifactPrefix":    { "type": "string", "minLength": 1 },
     "artifactNamespace": { "type": "string", "minLength": 1 }

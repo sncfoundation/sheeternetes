@@ -1,0 +1,48 @@
+{{- $secret := include "sheeternetes-calc.secret" . }}
+{{- range $i, $_ := until (int .Values.demoNodes) }}
+{{- $node := printf "node-%s" (index (list "a" "b" "c" "d" "e" "f" "g" "h") $i) }}
+---
+# A simulated kubelet (hack/fake-kubelet.js): heartbeats to the apiserver like
+# kubelet.sh and reports every pod it is given as Running, without Docker.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $node }}
+  labels: {{- include "sheeternetes-calc.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: kubelet
+    sheeternetes.io/node: {{ $node }}
+spec:
+  replicas: 1            # one host per node name
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "sheeternetes-calc.selector" (dict "root" $ "component" "kubelet") | nindent 6 }}
+      sheeternetes.io/node: {{ $node }}
+  template:
+    metadata:
+      labels:
+        {{- include "sheeternetes-calc.selector" (dict "root" $ "component" "kubelet") | nindent 8 }}
+        sheeternetes.io/node: {{ $node }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "sheeternetes-calc.podSecurity" $ | nindent 8 }}
+      containers:
+        - name: kubelet
+          image: {{ $.Values.images.controlPlane | quote }}
+          command: ["node", "hack/fake-kubelet.js"]
+          env:
+            - { name: NODE_NAME, value: {{ $node | quote }} }
+            - { name: INTERVAL, value: "10" }
+            - { name: CPU_TOTAL, value: {{ $.Values.demoNodeCPU | quote }} }
+            - { name: MEM_TOTAL, value: {{ $.Values.demoNodeMemory | quote }} }
+            - name: NODE_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: WEBAPP_URL
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: url } }
+            - name: TOKEN
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: token } }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits:   { cpu: 200m, memory: 96Mi }
+          securityContext: {{- include "sheeternetes-calc.securityContext" $ | nindent 12 }}
+{{- end }}

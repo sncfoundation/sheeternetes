@@ -1,0 +1,166 @@
+{{- $secret := include "sheeternetes-calc.secret" . }}
+{{- $data := ternary (printf "%s-data" .Release.Name) "" .Values.persistence.enabled }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $secret }}
+  labels: {{- include "sheeternetes-calc.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  # The same keys as the Secret of a Google Sheet (url, token), so the facade and
+  # kubelet.sh take this cluster the same way.
+  url: {{ printf "http://%s-apiserver.%s.svc/" .Release.Name .Release.Namespace | quote }}
+  token: {{ include "sheeternetes-calc.random" (dict "root" . "name" $secret "key" "token" "length" 40) | quote }}
+  # VNC passwords are at most eight characters.
+  vncPassword: {{ include "sheeternetes-calc.random" (dict "root" . "name" $secret "key" "vncPassword" "length" 8) | quote }}
+{{- if .Values.persistence.enabled }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $data }}
+  labels: {{- include "sheeternetes-calc.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep    # the cluster outlives an uninstall; delete the claim to forget it
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ .Values.persistence.size | quote }} }
+{{- end }}
+---
+# One pod, three containers around one open document: LibreOffice on a VNC
+# screen, noVNC to show it in the browser, and the apiserver that reads and
+# writes the cells of that document over UNO (127.0.0.1, inside the pod). The
+# file is written by LibreOffice alone, so there is one writer and no lost update.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "sheeternetes-calc.labels" . | nindent 4 }}
+    app.kubernetes.io/component: calc
+spec:
+  replicas: 1            # one workbook, one writer; a second replica would be a second cluster
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: {{- include "sheeternetes-calc.selector" (dict "root" . "component" "calc") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "sheeternetes-calc.selector" (dict "root" . "component" "calc") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {{- include "sheeternetes-calc.podSecurity" . | nindent 8 }}
+      initContainers:
+        - name: seed
+          image: {{ .Values.images.calc | quote }}
+          command: ["python3", "/opt/calc/seed.py"]
+          env:
+            - { name: SAMPLES, value: {{ ternary "1" "0" .Values.samples | quote }} }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits:   { cpu: 200m, memory: 128Mi }
+          securityContext: {{- include "sheeternetes-calc.securityContext" . | nindent 12 }}
+      containers:
+        - name: libreoffice
+          image: {{ .Values.images.calc | quote }}
+          command: ["/opt/calc/desktop.sh"]
+          env:
+            - { name: GEOMETRY, value: {{ .Values.screen | quote }} }
+            - name: VNC_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: vncPassword } }
+          # LibreOffice listens for UNO on 127.0.0.1 only: the probe asks from inside.
+          readinessProbe:
+            exec: { command: ["python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 2002), 2)"] }
+            periodSeconds: 10
+          livenessProbe:
+            exec: { command: ["python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 2002), 2)"] }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 50m, memory: 384Mi }
+            limits:   { cpu: {{ .Values.resources.cpu | quote }}, memory: {{ .Values.resources.memory | quote }} }
+          securityContext: {{- include "sheeternetes-calc.securityContext" . | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: tmp,  mountPath: /tmp }
+        - name: novnc
+          image: {{ .Values.images.calc | quote }}
+          command: ["websockify", "--web", "/opt/calc/web", "6080", "127.0.0.1:5901"]
+          ports: [{ name: http, containerPort: 6080 }]
+          readinessProbe: { httpGet: { path: /vnc.html, port: http } }
+          livenessProbe: { tcpSocket: { port: http }, initialDelaySeconds: 10 }
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits:   { cpu: 300m, memory: 128Mi }
+          securityContext: {{- include "sheeternetes-calc.securityContext" . | nindent 12 }}
+        - name: apiserver
+          image: {{ .Values.images.calc | quote }}
+          command: ["python3", "-u", "/opt/onprem/apiserver.py"]
+          env:
+            - { name: WORKBOOK, value: "uno:/data/cluster.ods" }
+            - { name: UNO_CONNECT, value: "socket,host=127.0.0.1,port=2002;urp;" }
+            - { name: PORT, value: "8787" }
+            - name: TOKEN
+              valueFrom: { secretKeyRef: { name: {{ $secret }}, key: token } }
+          ports: [{ name: api, containerPort: 8787 }]
+          # Ready only once the open document answers: /healthz reads it.
+          readinessProbe: { httpGet: { path: /healthz, port: api }, periodSeconds: 10, timeoutSeconds: 5 }
+          livenessProbe: { tcpSocket: { port: api }, initialDelaySeconds: 30 }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits:   { cpu: 500m, memory: 256Mi }
+          securityContext: {{- include "sheeternetes-calc.securityContext" . | nindent 12 }}
+          volumeMounts:
+            - { name: data, mountPath: /data }
+      volumes:
+        - name: data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim: { claimName: {{ $data }} }
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - { name: tmp, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "sheeternetes-calc.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "sheeternetes-calc.selector" (dict "root" . "component" "calc") | nindent 4 }}
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-apiserver
+  labels: {{- include "sheeternetes-calc.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "sheeternetes-calc.selector" (dict "root" . "component" "calc") | nindent 4 }}
+  ports: [{ name: http, port: 80, targetPort: api }]
+{{- if .Values.host }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "sheeternetes-calc.labels" . | nindent 4 }}
+spec:
+  {{- with .Values.ingressClassName }}
+  ingressClassName: {{ . | quote }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ .Release.Name }}
+                port: { name: http }
+{{- end }}

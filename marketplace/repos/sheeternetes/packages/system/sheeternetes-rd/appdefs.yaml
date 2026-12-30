@@ -25,6 +25,22 @@ apps:
       weight: 10
       keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "mode"], ["spec", "sheetSecret"], ["spec", "demoNodes"], ["spec", "demoNodeCPU"], ["spec", "demoNodeMemory"], ["spec", "samples"], ["spec", "scheduler"], ["spec", "facade"], ["spec", "virtualKubelet"], ["spec", "images"]]
 
+  - component: sheeternetes-calc
+    chartPath: apps/sheeternetes-calc
+    kind: SheeternetesCalc
+    plural: sheeternetescalcs
+    singular: sheeternetescalc
+    prefix: sheeternetes-calc-
+    dashboard:
+      singular: Sheeternetes Calc
+      plural: Sheeternetes Calc
+      category: Sheet-Native Computing
+      description: A Sheeternetes cluster whose control plane is a LibreOffice Calc workbook, open in your browser; type a number in a cell and the pods follow
+      icon: logos/sheeternetes-calc.svg
+      tags: [sheeternetes, orchestrator, spreadsheet, libreoffice, education]
+      weight: 15
+      keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "samples"], ["spec", "persistence"], ["spec", "screen"], ["spec", "host"], ["spec", "ingressClassName"], ["spec", "resources"], ["spec", "demoNodes"], ["spec", "demoNodeCPU"], ["spec", "demoNodeMemory"], ["spec", "facade"], ["spec", "images"]]
+
   - component: sheeternetes-lab
     chartPath: apps/sheeternetes-lab
     kind: SheeternetesLab
@@ -68,8 +84,8 @@ apps:
       singular: Sheeternetes Workbench
       plural: Sheeternetes Workbenches
       category: Sheet-Native Computing
-      description: Sheeternetes, its labs and its handbook installed as one thing
+      description: Sheeternetes, its labs and its handbook installed as one thing, and Sheeternetes Calc if you ask for it
       icon: logos/sheeternetes-workbench.svg
       tags: [sheeternetes, environment, meta, education]
       weight: 5
-      keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "orchestrator"], ["spec", "labs"], ["spec", "handbook"], ["spec", "mode"], ["spec", "sheetSecret"], ["spec", "cluster"], ["spec", "labsHost"], ["spec", "handbookHost"], ["spec", "ingressClassName"]]
+      keysOrder: [["apiVersion"], ["kind"], ["metadata"], ["metadata", "name"], ["spec", "orchestrator"], ["spec", "labs"], ["spec", "handbook"], ["spec", "calc"], ["spec", "mode"], ["spec", "sheetSecret"], ["spec", "cluster"], ["spec", "labsHost"], ["spec", "handbookHost"], ["spec", "calcHost"], ["spec", "ingressClassName"]]

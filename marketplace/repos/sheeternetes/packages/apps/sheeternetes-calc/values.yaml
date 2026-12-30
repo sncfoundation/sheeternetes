@@ -1,0 +1,75 @@
+##
+## @section The cluster workbook
+##
+## The control plane is a LibreOffice Calc workbook, `cluster.ods`, open in
+## LibreOffice in this pod and shown in your browser. The on-prem apiserver
+## (sncfoundation/sheeternetes-onprem) reads and writes the cells of the open
+## document, so a number typed in Calc moves the cluster at once, and the rows the
+## cluster writes appear in Calc as you watch.
+
+## @param {bool} samples=true - Start a new workbook with the sample Deployments of setup() (nginx x3, redis x1).
+samples: true
+
+## @typedef {struct} Persistence - Where the workbook file lives.
+## @field {bool} enabled - Keep the workbook on a PersistentVolumeClaim. Off: an emptyDir, and a restart begins a new workbook.
+## @field {string} size - Size of the claim.
+## @field {string} [storageClass] - Storage class of the claim. Empty means the cluster default.
+
+## @param {Persistence} persistence - Where the workbook file lives.
+persistence:
+  enabled: false
+  size: 1Gi
+  storageClass: ""
+
+##
+## @section Calc in the browser
+##
+
+## @param {string} screen=1600x900 - Size of the LibreOffice screen, WIDTHxHEIGHT. The browser scales it to the window.
+screen: 1600x900
+
+## @param {string} [host] - External host name of the Calc page. Empty means no Ingress: open it with kubectl port-forward.
+host: ""
+
+## @param {string} [ingressClassName] - Ingress class. Empty means the cluster default.
+ingressClassName: ""
+
+## @typedef {struct} Resources - Limits of the LibreOffice container.
+## @field {string} cpu - CPU limit.
+## @field {string} memory - Memory limit.
+
+## @param {Resources} resources - Limits of the LibreOffice container. It asks for 50m and 384Mi.
+resources:
+  cpu: "1"
+  memory: 1536Mi
+
+##
+## @section What runs next to the workbook
+##
+
+## @param {int} demoNodes=3 - Number of simulated kubelets (node-a, node-b, ...). They heartbeat like kubelet.sh and report every pod they are given as Running. 0: none, real kubelet.sh hosts join through the apiserver Service.
+demoNodes: 3
+
+## @param {int} demoNodeCPU=4000 - CPU of each simulated node, in millicores.
+demoNodeCPU: 4000
+
+## @param {int} demoNodeMemory=8192 - Memory of each simulated node, in MiB.
+demoNodeMemory: 8192
+
+## @param {bool} facade=true - Serve the Kubernetes API in front of the workbook, so kubectl and k9s drive it. Its kubeconfig is in the Secret `<release>-kubeconfig`.
+facade: true
+
+##
+## @section Images
+##
+
+## @typedef {struct} Images - Container images.
+## @field {string} calc - LibreOffice, noVNC and the on-prem apiserver.
+## @field {string} controlPlane - Node.js with the hack/ harness, for the simulated kubelets.
+## @field {string} facade - The Kubernetes API facade.
+
+## @param {Images} images - Container images.
+images:
+  calc: ghcr.io/sncfoundation/sheeternetes/calc:dev
+  controlPlane: ghcr.io/sncfoundation/sheeternetes/control-plane:dev
+  facade: ghcr.io/sncfoundation/sheeternetes/kube-facade:dev
