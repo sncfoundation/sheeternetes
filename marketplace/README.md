@@ -61,14 +61,15 @@ One repository is enough. Nothing here needs cluster-level trust: every pod is
 unprivileged, runs as non-root with a read-only root and no capabilities, and
 none of them uses a ServiceAccount of the management cluster.
 
-## The four applications
+## The five applications
 
 | Kind | Catalog name | What it is |
 | --- | --- | --- |
 | `Sheeternetes` | `sheeternetes` | the orchestrator side described above |
 | `SheeternetesLab` | `sheeternetes-lab` | seven browser labs and a one-off job that runs the test suites on a changed `Code.gs` |
 | `SheeternetesHandbook` | `sheeternetes-handbook` | the documentation, served next to the cluster |
-| `SheeternetesWorkbench` | `sheeternetes-workbench` | all three, ordered as one |
+| `SheeternetesCalc` | `sheeternetes-calc` | a cluster whose control plane is a LibreOffice Calc workbook, with Calc in the browser ([its README](repos/sheeternetes/packages/apps/sheeternetes-calc/README.md)) |
+| `SheeternetesWorkbench` | `sheeternetes-workbench` | Sheeternetes, the labs and the handbook ordered as one, with `calc: true` also Calc |
 
 `ApplicationDefinition` is cluster-scoped, and a cluster can hold other catalogs
 with their own handbook or workbench (Forgotten Systems has both). So every
@@ -100,7 +101,7 @@ the site for `pages.yml` and for the `web` image the cluster serves.
 The application description of the catalog has no field for documentation
 (`ApplicationDefinition.spec.dashboard` has `description`, `icon`, `category`,
 `tags`), so the handbook is a part of the environment that serves itself. Its
-chapters are the sections of the main README and the files of `docs/`, built
+chapters are the sections of the main README, `INSTALL.md` and the files of `docs/`, built
 by `tools/build-handbook.py` into the `web` image; nothing is copied by hand.
 With `image: ""` and a `pages` list it serves its own pages on stock nginx.
 
@@ -161,5 +162,8 @@ Chromium by clicking and typing.
    change, and the uninstall.
 3. Green means merge, tag, and `gh workflow run publish.yml --ref master -f tag=vX.Y.Z`:
    the release pins every chart image to that tag and its digest, checks,
-   publishes and signs the catalog; then `index/sheeternetes.yaml` moves to the
-   new version.
+   publishes and signs the catalog, and pushes the four charts other than the
+   workbench to `oci://ghcr.io/sncfoundation/sheeternetes/charts` as version
+   `0.0.N` of release `v0.0.0.0.0.N`; then `index/sheeternetes.yaml`, the READMEs
+   and `INSTALL.md` move to the new version, and `check.py` fails if one of
+   them is left behind.

@@ -2,7 +2,7 @@
 """Builds the Sheeternetes handbook from the repository's own documentation.
 
 The handbook is not a second copy of the docs that could fall behind: every
-chapter is a section of README.md (split at its `## ` headings) or a file of
+chapter is a section of README.md (split at its `## ` headings), INSTALL.md, or a file of
 docs/, rendered at build time. The Russian handbook is built the same way from
 web/handbook/ru/*.md.
 
@@ -103,6 +103,7 @@ def main() -> None:
         sys.exit("usage: build-handbook.py <output directory>")
     out = pathlib.Path(sys.argv[1])
     en = split_readme((ROOT / "README.md").read_text(encoding="utf-8"))
+    en.insert(1, ("Installing Sheeternetes", (ROOT / "INSTALL.md").read_text(encoding="utf-8")))
     for doc in sorted((ROOT / "docs").glob("*.md")):
         if doc.name.endswith(".ru.md"):
             continue

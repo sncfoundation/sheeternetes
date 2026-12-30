@@ -15,8 +15,9 @@ sncf-sheeternetes-default-sheeternetes-handbook
 | параметр | по умолчанию | что делает |
 |---|---|---|
 | `orchestrator` / `labs` / `handbook` | `true` | какие части ставить |
+| `calc` | `false` | <!-- TODO ru: also install Sheeternetes Calc --> |
 | `mode` | `demo` | `demo` или `google` |
 | `sheetSecret` | `""` | google: секрет с ключами `url` и `token` |
 | `cluster` | `""` | Kubernetes тенанта, к которому таблица подключится нодой |
-| `labsHost` / `handbookHost` / `ingressClassName` | `""` | внешние имена хостов |
+| `labsHost` / `handbookHost` / `calcHost` / `ingressClassName` | `""` | внешние имена хостов |
 | `artifactPrefix` / `artifactNamespace` | `sncf-sheeternetes-default` / `cozy-system` | куда ведут ссылки |

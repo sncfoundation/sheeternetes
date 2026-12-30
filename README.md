@@ -9,6 +9,8 @@
 
 *(a.k.a. shiternetes — because your orchestrator is now a spreadsheet)*
 
+**[Install it](INSTALL.md)** in Cozystack, on any Kubernetes or on your own computer · [Handbook](https://sncfoundation.github.io/sheeternetes/handbook/)
+
 *Our mission is to democratize container orchestration by meeting operators where they already are: in a spreadsheet, at 2 a.m., changing a number in a cell.*
 
 > ## ✨ The age of complexity is over ✨
@@ -347,6 +349,21 @@ kubectl --kubeconfig sheet.kubeconfig get nodes
 The labs and the handbook are also published on GitHub Pages, from the same
 build: [sncfoundation.github.io/sheeternetes](https://sncfoundation.github.io/sheeternetes/).
 How the catalog is built, checked and released: [marketplace/README.md](marketplace/README.md).
+
+## A cluster in LibreOffice Calc
+
+Google is not required. **Sheeternetes Calc** is the same cluster with a
+LibreOffice Calc workbook as its control plane, and Calc itself open in your
+browser: type `5` into the replicas of a Deployment and five pods run; a kubelet
+starts a pod and its row appears in the Pods tab while you look at it. The
+apiserver of [sheeternetes-onprem](https://github.com/sncfoundation/sheeternetes-onprem)
+works on the open document over UNO, so Calc stays the only program that writes
+the file, and an edit you are typing is never overwritten by the cluster. A Lab
+tab in the workbook sets the first exercise and checks it with a formula.
+
+It installs from the Cozystack catalog as `SheeternetesCalc`, or with Helm on any
+Kubernetes ([INSTALL.md](INSTALL.md)). How it works and how it was tested is in
+the [Calc chapter](docs/calc.md).
 
 ## kubectl and k9s, pointed at a spreadsheet
 

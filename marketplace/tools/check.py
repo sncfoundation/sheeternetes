@@ -501,6 +501,57 @@ def check_charts_for_helm() -> None:
            "publish.yml pushes and signs the charts on a release")
 
 
+# ─── 5c. INSTALL.md ─────────────────────────────────────────────────────────
+COZYPKG_RELEASE = "v1.8.1"      # the cozypkg that INSTALL.md tells strangers to download
+
+
+def install_drift(text: str, release: str) -> list[str]:
+    """Versions in an installation page that are not the released one. Helm charts
+    carry the release as 0.0.N (charts.sh); cozypkg is the release named above."""
+    n = release.rsplit(".", 1)[1]
+    bad = []
+    for m in re.finditer(r"\bv0\.0\.0\.0\.0\.(\d+)\b", text):
+        if m.group(0) != release:
+            bad.append(m.group(0))
+    for m in re.finditer(r"--version ([0-9][0-9A-Za-z.+-]*)", text):
+        if m.group(1) != f"0.0.{n}":
+            bad.append(f"--version {m.group(1)}")
+    for m in re.finditer(r"cozystack/releases/download/(v[0-9.]+)/", text):
+        if m.group(1) != COZYPKG_RELEASE:
+            bad.append(f"cozypkg {m.group(1)}")
+    return bad
+
+
+def check_install() -> None:
+    print("\nINSTALL.md")
+    release = yaml.safe_load((ROOT / "index/sheeternetes.yaml").read_text(encoding="utf-8"))["version"]
+    en = (REPO / "INSTALL.md").read_text(encoding="utf-8")
+    ru = (REPO / "INSTALL.ru.md").read_text(encoding="utf-8")
+    report(not install_drift(en, release) and release in en,
+           f"every version in INSTALL.md is the released one, {release}" + (f"; stale: {install_drift(en, release)}" if install_drift(en, release) else ""))
+    report(not install_drift(ru, release), "INSTALL.ru.md names no other version" + (f"; stale: {install_drift(ru, release)}" if install_drift(ru, release) else ""))
+    others = {f: (REPO / f).read_text(encoding="utf-8") for f in ("README.md", "marketplace/README.md", "marketplace/README.ru.md",
+                                                                  "web/handbook/ru/08-install-in-cozystack.md")}
+    stale = {f: [v for v in re.findall(r"catalog:(v[0-9.]+)", t) if v != release] for f, t in others.items()}
+    report(not any(stale.values()), "the catalog version in the READMEs is the released one" + (f"; stale: {stale}" if any(stale.values()) else ""))
+    one = f"cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:{release}\nhelm install x oci://x --version 0.0.{release.rsplit('.', 1)[1]}\n"
+    report(not install_drift(one, release), "control: a page with the released versions passes")
+    report(install_drift(one.replace(release, "v0.0.0.0.0.1"), release) == ["v0.0.0.0.0.1"],
+           "negative control: a stale release is recognized")
+    report(install_drift(one.replace("--version 0.0.", "--version 0.1."), release) != [],
+           "negative control: a stale chart version is recognized")
+    report(install_drift(one + "https://github.com/cozystack/cozystack/releases/download/v1.7.0/cozypkg-linux-amd64.tar.gz\n", release) == ["cozypkg v1.7.0"],
+           f"negative control: a cozypkg other than {COZYPKG_RELEASE} is recognized")
+    for want in ("## What you will get", "## In Cozystack", "## On any Kubernetes", "## On your own computer", "## When it does not work"):
+        report(want in en, f"INSTALL.md has the section {want[3:]!r}")
+    for word in ("<version>", ":latest", "tenant-netes", "tenant-tainted", "workshop"):
+        report(word not in en, f"INSTALL.md has no {word!r}")
+    readme_top = "\n".join((REPO / "README.md").read_text(encoding="utf-8").splitlines()[:40])
+    report("(INSTALL.md)" in readme_top, "README.md links INSTALL.md near the top")
+    report("INSTALL.md" in (REPO / "tools/build-handbook.py").read_text(encoding="utf-8"), "the handbook has INSTALL.md as a chapter")
+    report("TODO ru" in ru and "INSTALL.md" in ru, "INSTALL.ru.md exists and points at the English page until it is translated")
+
+
 # ─── 6. Handbook and labs charts ────────────────────────────────────────────
 def check_handbook() -> None:
     print("\nHandbook")
@@ -597,6 +648,7 @@ def main() -> None:
     check_orchestrator()
     check_calc()
     check_charts_for_helm()
+    check_install()
     check_pods()
     check_images()
     check_handbook()
