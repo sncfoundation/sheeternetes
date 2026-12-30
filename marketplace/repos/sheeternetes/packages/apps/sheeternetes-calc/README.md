@@ -23,6 +23,16 @@ none of them passes through the form. The keys `url` and `token` are the ones a
 Google Sheet's Secret has, so `kubelet.sh` and the facade take this cluster the
 same way.
 
+## The lab in the workbook
+
+With `samples: true` the workbook has a Lab tab: the first of the browser labs,
+in Calc. The goal is five pods of nginx; the steps say where to type; the cell
+`B9` is the check, a formula over the Pods tab that Calc recomputes whenever the
+apiserver writes it. It says `not yet: 3 of 5 nginx pods are Running` until five
+nginx pods are Running, and `PASS` then. `tools/calc-smoke.py` answers it wrong
+first (5 typed into the replicas of redis: the redis pods follow, the check stays
+at `not yet`) and then right (5 in `C2`: `PASS`).
+
 ## Two writers, one workbook
 
 A person editing the workbook in Calc and the apiserver writing the cluster's
@@ -52,12 +62,14 @@ How this was checked, on LibreOffice 24.2.7.2 of Ubuntu 24.04, the packages the
 image is built from, with the scripts of `deploy/calc/` as uid 1000 and two
 simulated kubelets heartbeating every 5 seconds: `tools/calc-smoke.py` opened
 noVNC in headless Chromium, typed the password, went to `$Deployments.C2`
-through the Name Box and typed `5` over the `3` of nginx. The apiserver read the
-new value 0.1 s after Enter, and five nginx pods were Running 6.5 s after it.
-Ctrl+Z put the `3` back, and the cluster went back to three pods. Then redis was
-scaled to 3 through the apiserver, and the copy of the Pods tab made in Calc
-(Ctrl+Shift+End, Ctrl+C, read from the noVNC clipboard) listed `redis-1`,
-`redis-2` and `redis-3`. The undo history kept zero steps across heartbeats that
+through the Name Box and typed `5` over the `3` of nginx. In two runs in a row
+the apiserver read the new value at most 0.1 s after Enter, and five nginx pods
+were Running 7.5 s and 8.4 s after it. Ctrl+Z put the `3` back, and the cluster
+went back to three pods. Then redis was scaled to 6 through the apiserver, and
+the copy of the Pods tab made in Calc (Ctrl+Shift+End, Ctrl+C, read from the
+noVNC clipboard) listed `redis-1` to `redis-6`. The kubelets of this chart
+heartbeat every 10 seconds, so here the pods follow a cell within about two
+heartbeats. The undo history kept zero steps across heartbeats that
 rewrote the heartbeat cells. A document closed through UNO was open again after
 the next request (0.3 s). The workbook kept `nginx` at 6 replicas across a kill
 and restart of LibreOffice and the apiserver, and LibreOffice opened it for

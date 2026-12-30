@@ -20,7 +20,10 @@
 #                                           empty skips the Virtual Kubelet part
 #   TAG                                     image tag pushed by publish.yml (default dev)
 #   KEEP=1                                  leave the applications installed for a look
-#   SHOTS                                   directory for screenshots of the labs
+#   SHOTS                                   directory for screenshots of the labs and of Calc
+#   ONLY=calc                               only the Sheeternetes Calc part
+#   CALC_CPU                                CPU limit of LibreOffice (default 1; a tight quota: 500m)
+#   CHROMIUM                                a Chromium binary for Playwright (default: its own)
 set -uo pipefail
 TENANT_KUBECONFIG=${TENANT_KUBECONFIG:?the tenant kubeconfig}
 TENANT_CONTEXT=${TENANT_CONTEXT:-}
@@ -29,6 +32,9 @@ CLUSTER=${CLUSTER:-}
 TAG=${TAG:-dev}
 KEEP=${KEEP:-0}
 SHOTS=${SHOTS:-}
+ONLY=${ONLY:-}
+CALC_CPU=${CALC_CPU:-1}
+CHROMIUM=${CHROMIUM:-}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 APPS="$HERE/marketplace/repos/sheeternetes/packages/apps"
 REL=sheeternetes-sandbox
@@ -59,6 +65,43 @@ forward() {   # forward <service> <variable for the local port> <remote port>
   k port-forward "svc/$1" "$port:$3" >"$run/pf-$1.log" 2>&1 & pids+=($!)
   wait_for 30 "port-forward $1" sh -c "nc -z 127.0.0.1 $port"
 }
+
+calc_part() {
+  local CREL=sheeternetes-calc-sandbox
+  step "Sheeternetes Calc: the workbook open in LibreOffice, in a browser (images :$TAG)"
+  h upgrade --install "$CREL" "$APPS/sheeternetes-calc" --wait --timeout 10m \
+    --set "images.calc=$P/calc:$TAG" --set "images.controlPlane=$P/control-plane:$TAG" --set "images.facade=$P/kube-facade:$TAG" \
+    --set demoNodes=2 --set "resources.cpu=$CALC_CPU" >/dev/null \
+    && say ok "Sheeternetes Calc is up" || say no "Sheeternetes Calc did not come up: $(k get pods -l app.kubernetes.io/instance=$CREL --no-headers | tr '\n' ';')"
+  local ctoken vnc; ctoken=$(k get secret "$CREL-sheet" -o jsonpath='{.data.token}' | base64 -d)
+  vnc=$(k get secret "$CREL-sheet" -o jsonpath='{.data.vncPassword}' | base64 -d)
+  forward "$CREL-apiserver" P_CAPI 80
+  forward "$CREL" P_CALC 80
+  calc_running() { [ "$(curl -s "http://127.0.0.1:$P_CAPI/?token=$ctoken&kind=pods" | jq '[.items[] | select(.phase=="Running")] | length')" -ge 4 ]; }
+  wait_for 180 "Calc samples Running" calc_running && say ok "the samples of the workbook are Running on the simulated kubelets" \
+    || say no "the samples of the workbook did not reach Running"
+  python3 "$HERE/tools/calc-smoke.py" "http://127.0.0.1:$P_CALC" --password "$vnc" --api "http://127.0.0.1:$P_CAPI" --token "$ctoken" \
+    ${SHOTS:+--shots "$SHOTS/calc"} ${CHROMIUM:+--chromium "$CHROMIUM"} | sed 's/^/  /'
+  [ "${PIPESTATUS[0]}" = 0 ] && say ok "Calc in the browser drives the cluster, and the cluster writes into Calc" || say no "calc smoke failed"
+  k get secret "$CREL-kubeconfig" -o jsonpath='{.data.kubeconfig}' | base64 -d > "$run/calc.kubeconfig"
+  forward "$CREL-api" P_CFACADE 6443
+  sed -i "s#https://127.0.0.1:6443#https://127.0.0.1:$P_CFACADE#" "$run/calc.kubeconfig"
+  out=$(kubectl --kubeconfig "$run/calc.kubeconfig" get pods 2>&1)
+  printf '    %s\n' "${out//$'\n'/$'\n'    }"
+  echo "$out" | grep -q nginx && say ok "kubectl get pods answers from the workbook" || say no "the facade did not list the pods of the workbook"
+  if [ "$KEEP" != 1 ]; then
+    h uninstall "$CREL" --wait >/dev/null
+    left=$(k get deploy,svc,secret,pvc -l "app.kubernetes.io/instance=$CREL" --no-headers 2>/dev/null | wc -l)
+    [ "$left" -eq 0 ] && say ok "Sheeternetes Calc left nothing behind" || say no "Sheeternetes Calc left $left objects"
+  fi
+}
+
+if [ "$ONLY" = calc ]; then
+  calc_part
+  echo
+  [ $bad = 0 ] && echo "sandbox check passed" || echo "sandbox check failed"
+  exit $bad
+fi
 
 step "installing as the tenant (images :$TAG)"
 vk=(); [ -n "$CLUSTER" ] && vk=(--set "virtualKubelet.cluster=$CLUSTER")
@@ -131,6 +174,8 @@ yaml.safe_dump({"patch": [{"path": "Code.gs", "content": broken}]}, open(sys.arg
 PY
 verdict "$run/good.yaml" && say ok "the unchanged Code.gs passes the suites" || say no "the unchanged Code.gs fails"
 verdict "$run/bad.yaml" && say no "a zero heartbeat timeout passes the suites" || say ok "a zero heartbeat timeout fails the suites"
+
+calc_part
 
 if [ "$KEEP" != 1 ]; then
   step "uninstall"

@@ -2,13 +2,19 @@
 """Drives the Sheeternetes Calc application the way a person does: in a browser.
 
 The cluster workbook is open in LibreOffice Calc, and Calc is shown in the browser
-through noVNC. This test opens that page in Chromium, types the VNC password, and then:
+through noVNC. This test opens that page in Chromium, types the VNC password, and then
+works through the Lab tab of the workbook (run five pods of nginx by editing a cell):
 
-  1. goes to the replicas cell of the first Deployment and types a new number;
-     the apiserver must see it, and the kubelets must run that many pods;
-  2. scales another Deployment through the apiserver, as kubectl does through the
-     facade, then copies the Pods tab in Calc (Ctrl+Shift+End, Ctrl+C) and reads the
-     copy from the noVNC clipboard: the new Pods rows must be in what Calc shows.
+  1. the plausible wrong answer first: 5 typed into the replicas cell of redis; the
+     pods of redis follow, and the check cell of the Lab still says "not yet";
+  2. the right answer: 5 typed into the replicas cell of nginx (C2); the apiserver
+     must see it, the kubelets must run five pods, and the check says PASS;
+  3. Ctrl+Z takes the edit back, and the cluster follows it to three pods;
+  4. another Deployment is scaled through the apiserver, as kubectl does through the
+     facade, and a copy of the Pods tab made in Calc lists the new rows.
+
+Cells are read the way a person can read them: selected in Calc, copied with Ctrl+C,
+and taken from the noVNC clipboard panel.
 
     tools/calc-smoke.py <noVNC URL> --password <VNC password> --api <apiserver URL> --token <token> [--shots <dir>]
 
@@ -86,8 +92,11 @@ def main() -> None:
 
     deps = api_get(api, a.token, "deployments")
     first, second = deps[0], deps[1]
-    target = num(first["replicas"]) + 2
+    target = 5                                   # the goal of the Lab tab
     print(f"  the workbook: {first['name']} x{first['replicas']}, {second['name']} x{second['replicas']}")
+
+    def replicas(name):
+        return num(next(d for d in api_get(api, a.token, "deployments") if d["name"] == name)["replicas"])
 
     with sync_playwright() as p:
         browser = p.chromium.launch(**({"executable_path": a.chromium} if a.chromium else {}))
@@ -118,48 +127,81 @@ def main() -> None:
             kb.press("Enter")
             time.sleep(0.5)
 
-        # 1. a number typed into the replicas cell (row 2, column C of Deployments)
-        go("$Deployments.C2")
-        kb.type(str(target)); kb.press("Enter")
-        t_cell = time.time()
-        seen = wait(30, lambda: num(next(d for d in api_get(api, a.token, "deployments") if d["name"] == first["name"])["replicas"]) == target)
+        def copy(ref, whole=False):
+            """What Calc shows in a cell (or, whole=True, the used area from it), through the clipboard."""
+            page.evaluate("document.getElementById('noVNC_clipboard_text').value = ''")
+            go(ref)
+            if whole:
+                kb.press("Control+Shift+End")
+            kb.press("Control+c")
+            wait(20, lambda: page.input_value("#noVNC_clipboard_text") != "")
+            kb.press("Escape")
+            return page.input_value("#noVNC_clipboard_text").strip()
+
+        def shot(name, ref):
+            """A screenshot of Calc at a cell, without the noVNC clipboard panel over it."""
+            if not shots:
+                return
+            go(ref)
+            page.evaluate("document.getElementById('noVNC_clipboard_button').click()")
+            time.sleep(1)
+            page.screenshot(path=str(shots / name))
+            page.evaluate("document.getElementById('noVNC_clipboard_button').click()")
+
+        def type_into(ref, value):
+            go(ref); kb.type(str(value)); kb.press("Enter")
+            return time.time()
+
+        page.evaluate("document.getElementById('noVNC_clipboard_button').click()")   # open the clipboard panel
+        check = copy("$Lab.B9")
+        say(check.startswith("not yet"), f"the Lab check before any edit: {check!r}")
+
+        # 1. the plausible wrong answer
+        type_into("$Deployments.C3", target)
+        ran = wait(90, lambda: running(api, a.token, second["name"]) == target)
+        check = copy("$Lab.B9")
+        say(ran is not None and check.startswith("not yet"),
+            f"wrong answer, 5 in the replicas of {second['name']}: its pods follow, and the check says {check!r}")
+
+        # 2. the right answer
+        t_cell = type_into("$Deployments.C2", target)
+        seen = wait(30, lambda: replicas(first["name"]) == target)
         say(seen is not None, f"the apiserver reads {first['name']} replicas = {target} from the open document"
             + (f" {seen:.1f} s after Enter" if seen is not None else ""))
         ran = wait(90, lambda: running(api, a.token, first["name"]) == target)
         say(ran is not None, f"{target} pods of {first['name']} are Running"
             + (f", {time.time() - t_cell:.1f} s after the cell was typed" if ran is not None else f" (have {running(api, a.token, first['name'])})"))
-        if shots:
-            page.screenshot(path=str(shots / "02-replicas-typed-in-calc.png"))
+        passed = wait(20, lambda: copy("$Lab.B9") == "PASS")
+        say(passed is not None, f"the Lab check says PASS: {copy('$Lab.B9')!r}")
+        shot("02-replicas-typed-in-calc.png", "$Deployments.C2")
+        shot("03-lab-check-passes.png", "$Lab.B9")
 
-        # Ctrl+Z takes back the person's edit, not the heartbeats written since: the
-        # apiserver writes with Calc's undo switched off.
+        # 3. Ctrl+Z takes back the person's edit, not the heartbeats written since: the
+        # apiserver writes outside Calc's undo history.
         go("$Deployments.A1")
         kb.press("Control+z")
         back = num(first["replicas"])
-        undone = wait(30, lambda: num(next(d for d in api_get(api, a.token, "deployments") if d["name"] == first["name"])["replicas"]) == back)
+        undone = wait(30, lambda: replicas(first["name"]) == back)
         ran = wait(90, lambda: running(api, a.token, first["name"]) == back) if undone is not None else None
         say(undone is not None and ran is not None, f"Ctrl+Z in Calc restores {first['name']} replicas = {back}, and the cluster follows")
 
-        # 2. the cluster writes, Calc shows it
-        want = num(second["replicas"]) + 2
+        # 4. the cluster writes, Calc shows it
+        want = replicas(second["name"]) + 1
         api_post(api, a.token, {"action": "scale", "name": second["name"], "replicas": want})
         ran = wait(90, lambda: running(api, a.token, second["name"]) == want)
         say(ran is not None, f"scaled {second['name']} to {want} through the apiserver; its pods are Running")
         names = sorted(p["name"] for p in api_get(api, a.token, "pods") if p.get("deployment") == second["name"])
-
-        go("$Pods.A1")
-        kb.press("Control+Shift+End"); kb.press("Control+c")
-        time.sleep(2)
-        page.evaluate("document.getElementById('noVNC_clipboard_button').click()")
-        got = wait(20, lambda: second["name"] + "-" in page.input_value("#noVNC_clipboard_text"))
-        copied = page.input_value("#noVNC_clipboard_text")
+        rows = []
+        got = wait(30, lambda: sorted(r[0] for r in [l.split("\t") for l in copy("$Pods.A1", whole=True).splitlines()][1:]
+                                     if len(r) > 1 and r[1] == second["name"]) == names)
+        copied = copy("$Pods.A1", whole=True)
         rows = [l.split("\t") for l in copied.splitlines() if l.strip()]
         in_calc = sorted(r[0] for r in rows[1:] if len(r) > 1 and r[1] == second["name"])
-        say(got is not None and in_calc == names,
-            f"the Pods tab in Calc lists {in_calc} (the apiserver: {names})")
-        print("    copied from Calc: " + " | ".join("\t".join(r[:4]) for r in rows[:8]).replace("\t", " "))
-        if shots:
-            page.screenshot(path=str(shots / "03-pods-tab-in-calc.png"))
+        say(got is not None and in_calc == names, f"the Pods tab in Calc lists {in_calc} (the apiserver: {names})")
+        print("    copied from Calc: " + " | ".join(" ".join(r[:4]) for r in rows[:10]))
+        shot("04-pods-tab-in-calc.png", "$Pods.A1")
+        # leave the workbook as the samples had it
+        type_into("$Deployments.C3", num(second["replicas"]))
         browser.close()
 
     print("calc smoke passed" if not bad else f"calc smoke failed ({bad})")

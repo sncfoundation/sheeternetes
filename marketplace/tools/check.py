@@ -478,6 +478,10 @@ def check_calc() -> None:
     report("onprem/unostore.py" in cf and "USER 1000:1000" in cf, "the Calc image carries the UNO backend and runs as uid 1000")
     ref = (REPO / "deploy/calc/onprem.ref").read_text(encoding="utf-8").strip()
     report(re.fullmatch(r"[0-9a-f]{40}", ref) is not None, f"the on-prem apiserver is pinned to a commit ({ref[:12]})")
+    seed = (REPO / "deploy/calc/seed.py").read_text(encoding="utf-8")
+    smoke = (REPO / "tools/calc-smoke.py").read_text(encoding="utf-8")
+    report('("Check", "of:=IF([.$B$8]=5;' in seed and "$Lab.B9" in smoke and "wrong answer" in smoke and "PASS" in smoke,
+           "the Lab tab of the workbook has its check as a formula, and the browser test reads it on a wrong and on the right answer")
     for f in ("deploy/calc/desktop.sh", "deploy/calc/seed.py", "deploy/calc/registrymodifications.xcu", "deploy/calc/index.html", "tools/calc-smoke.py"):
         report((REPO / f).is_file(), f"{f} exists in the tree the image and the tests are built from")
 
