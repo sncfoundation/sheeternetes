@@ -5,7 +5,7 @@ name: pages
 on:
   push:
     branches: [master]
-    paths: ['web/**', 'README.md', 'docs/**', 'Code.gs', 'Runtime.gs', 'Selftest.gs', 'Sheetstor.gs',
+    paths: ['web/**', 'README.md', 'INSTALL.md', 'docs/**', 'Code.gs', 'Runtime.gs', 'Selftest.gs', 'Sheetstor.gs',
             'hack/sheet-mock.js', 'hack/gas-fakes.js', 'hack/formula-port.js',
             'tools/build-web.sh', 'tools/build-handbook.py', '.github/workflows/pages.yml']
   workflow_dispatch:
