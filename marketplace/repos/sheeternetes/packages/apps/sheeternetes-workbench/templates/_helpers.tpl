@@ -17,6 +17,10 @@ metadata:
   name: {{ .root.Release.Name }}-{{ .suffix }}
   labels:
     {{- include "sheeternetes-workbench.labels" .root | nindent 4 }}
+    {{- /* A tenant release goes to the tenant helm-controller; where
+           flux-shard-operator runs, its webhook rewrites the key to the
+           tenant's shard. */}}
+    sharding.fluxcd.io/key: tenants
 spec:
   chartRef:
     kind: ExternalArtifact

@@ -28,6 +28,15 @@ def build(repo: pathlib.Path) -> dict[str, str]:
     spec = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
     packages = repo.parents[1]  # <repo>/packages/system/<x>-rd -> <repo>/packages
 
+    by_component = {a["component"]: a for a in spec["apps"]}
+
+    def shown(app: dict, release: str, field: str) -> list[str]:
+        """Names of one field the tenant sees for a release of app, its parts included."""
+        names = [release + s for s in app.get("shows", {}).get(field, [])]
+        for suffix, part in app.get("parts", {}).items():
+            names += shown(by_component[part], f"{release}-{suffix}", field)
+        return names
+
     out: dict[str, str] = {}
     for app in spec["apps"]:
         chart = packages / app["chartPath"]
@@ -71,6 +80,11 @@ def build(repo: pathlib.Path) -> dict[str, str]:
                     },
                 },
                 "dashboard": dash,
+                # Without names the tenant sees nothing; the resource names are
+                # templates over the order's name.
+                **{field: {"exclude": [], "include": [{"resourceNames": [name]} for name in
+                                                      shown(app, app["prefix"] + "{{ .name }}", field)]}
+                   for field in ("services", "ingresses", "secrets")},
             },
         }
         header = (

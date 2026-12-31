@@ -282,7 +282,7 @@ Sheet; what runs in Cozystack is what talks to it.
 The platform administrator connects the catalog once:
 
 ```bash
-cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.0.0.0.0.10
+cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.0.0.0.0.11
 cozypkg add sncf.sheeternetes
 ```
 

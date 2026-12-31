@@ -122,7 +122,7 @@ kubelet'ы и часы, которые можно перевести вперё�
 ## Подключение каталога
 
 ```
-cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.0.0.0.0.10
+cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.0.0.0.0.11
 cozypkg add sncf.sheeternetes
 ```
 

@@ -19,7 +19,7 @@ Sheeternetes поставляется как каталог внешних пр�
 Администратор платформы подключает каталог один раз:
 
 ```bash
-cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.0.0.0.0.10
+cozypkg tap oci://ghcr.io/sncfoundation/sheeternetes/catalog:v0.0.0.0.0.11
 cozypkg add sncf.sheeternetes
 ```
 

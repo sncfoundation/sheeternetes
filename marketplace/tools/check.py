@@ -38,6 +38,8 @@ COZYPKG = os.environ.get("COZYPKG") or shutil.which("cozypkg") or "/tmp/cozypkg"
 REPOS = ["sheeternetes"]
 PKG = ROOT / "repos/sheeternetes/packages"
 APPS = PKG / "apps"
+RD_DIR = PKG / "system/sheeternetes-rd"
+TOOLS = ROOT / "tools"
 IMAGE_PREFIX = "ghcr.io/sncfoundation/sheeternetes/"
 
 ok_count = 0
@@ -149,12 +151,28 @@ def check_validate() -> None:
     finally:
         moved.rename(src)
 
+    # cozypkg validate skips an ApplicationDefinition that contains "{{", and
+    # the names a tenant sees are templates over the order's name, as in
+    # Cozystack's own definitions. So the references are checked here, and the
+    # validator is still shown a copy without the templates.
+    def dangling() -> list[str]:
+        refs = {}
+        for f in sorted((PKG / "system/sheeternetes-rd/cozyrds").glob("*.yaml")):
+            doc = yaml.safe_load(f.read_text(encoding="utf-8"))
+            refs[f.name] = doc["spec"]["release"]["chartRef"]["name"]
+        return [f"{f}: {r}" for f, r in refs.items() if r not in declared_artifacts()]
+    report(not dangling(), "every ApplicationDefinition names a component of this repository")
     victim = PKG / "system/sheeternetes-rd/cozyrds/sheeternetes-lab.yaml"
     original = victim.read_text(encoding="utf-8")
     try:
         victim.write_text(original.replace("sncf-sheeternetes-default-sheeternetes-lab", "nonsense-does-not-exist"), encoding="utf-8")
+        report(bool(dangling()), "mutation: a broken chart reference is caught")
+        bare = yaml.safe_load(victim.read_text(encoding="utf-8"))
+        for field in ("services", "ingresses", "secrets"):
+            bare["spec"].pop(field, None)
+        victim.write_text(yaml.safe_dump(bare, sort_keys=False, width=10**6), encoding="utf-8")
         bad = run([COZYPKG, "validate", "repos/sheeternetes"])
-        report("appdef-dangling" in bad.stdout, "mutation: a broken chart reference is caught by the validator")
+        report("appdef-dangling" in bad.stdout, "mutation: the validator catches it too once the templates are out")
     finally:
         victim.write_text(original, encoding="utf-8")
 
@@ -276,8 +294,21 @@ def check_metaapp() -> None:
     report(bool(broken) and not broken <= declared, "mutation: a shifted prefix leaves the references dangling")
     report(workbench_refs("orchestrator=false", "labs=false", "handbook=false")[0] is None, "an environment without a single part is rejected")
     report(workbench_refs("mode=google")[0] is None, "google mode without a Secret is rejected before anything is ordered")
-    report(not any("sharding.fluxcd.io/key" in (h["metadata"].get("labels") or {}) for h in hrs),
-           "the flux shard is left to the platform's webhook")
+    # Tenant releases go to the tenant helm-controller: the shared flux of
+    # cozy-fluxcd runs in the host network. Cozystack marks its own tenant
+    # releases so, and where flux-shard-operator runs its webhook rewrites the
+    # key to the tenant's shard (checked live: tenants became shard0).
+    report(bool(hrs) and all((h["metadata"].get("labels") or {}).get("sharding.fluxcd.io/key") == "tenants" for h in hrs),
+           "every part's HelmRelease carries sharding.fluxcd.io/key: tenants")
+    helpers = APPS / "sheeternetes-workbench/templates/_helpers.tpl"
+    original = helpers.read_text(encoding="utf-8")
+    try:
+        helpers.write_text(original.replace("    sharding.fluxcd.io/key: tenants\n", "", 1), encoding="utf-8")
+        _, bare = workbench_refs()
+    finally:
+        helpers.write_text(original, encoding="utf-8")
+    report(bare is not None and any("sharding.fluxcd.io/key" not in (h["metadata"].get("labels") or {}) for h in bare),
+           "mutation: a part without the shard key is caught")
     # Each part's values must pass that part's own schema: otherwise the child release fails after install.
     by_component = {"sncf-sheeternetes-default-" + c: c for c in ("sheeternetes", "sheeternetes-lab", "sheeternetes-handbook")}
     for h in hrs:
@@ -487,6 +518,68 @@ def check_wait_strategy() -> None:
     report(waiting([probe]) == [probe["metadata"]["name"]], "negative control: a parent without waitStrategy is recognized")
 
 
+# ─── What a tenant sees ─────────────────────────────────────────────────────
+# Credentials that stay hidden from the tenant: the spreadsheet access.
+HIDDEN_SECRET_SUFFIXES = ("-sheet",)
+
+
+def exposed(chart: str, release: str, values: dict | None = None) -> dict[str, set[str]]:
+    """Services, ingresses and the tenant's Secrets a chart creates for a release."""
+    sets = [f"json:{k}={json.dumps(v)}" for k, v in (values or {}).items()]
+    docs, err = render(chart, *sets, release=release)
+    if docs is None:
+        return {"error": {err[:200]}}
+    out = {"services": set(), "ingresses": set(), "secrets": set()}
+    for d in docs:
+        name = d["metadata"]["name"]
+        if d["kind"] == "Service":
+            out["services"].add(name)
+        elif d["kind"] == "Ingress":
+            out["ingresses"].add(name)
+        elif d["kind"] == "Secret" and not name.endswith(HIDDEN_SECRET_SUFFIXES):
+            out["secrets"].add(name)
+    return out
+
+
+def declared_shown(component: str, name: str) -> dict[str, set[str]]:
+    spec = yaml.safe_load((RD_DIR / "cozyrds" / f"{component}.yaml").read_text(encoding="utf-8"))["spec"]
+    return {f: {n.replace("{{ .name }}", name) for s in spec.get(f, {}).get("include", []) for n in s["resourceNames"]}
+            for f in ("services", "ingresses", "secrets")}
+
+
+def actual_shown(component: str, name: str) -> dict[str, set[str]]:
+    prefix = {"sheeternetes": "sheeternetes-", "sheeternetes-lab": "sheeternetes-lab-",
+              "sheeternetes-handbook": "sheeternetes-handbook-", "sheeternetes-workbench": "sheeternetes-workbench-"}[component]
+    release = prefix + name
+    if component != "sheeternetes-workbench":
+        return exposed(component, release)
+    docs, err = render(component, release=release)
+    total = {"services": set(), "ingresses": set(), "secrets": set()}
+    for hr in [d for d in (docs or []) if d.get("kind") == "HelmRelease"]:
+        part = hr["spec"]["chartRef"]["name"].removeprefix("sncf-sheeternetes-default-")
+        for f, names in exposed(part, hr["metadata"]["name"], hr["spec"].get("values")).items():
+            total.setdefault(f, set()).update(names)
+    return total
+
+
+def check_tenant_view() -> None:
+    print("\nWhat a tenant sees")
+    for component in ("sheeternetes", "sheeternetes-lab", "sheeternetes-handbook", "sheeternetes-workbench"):
+        want, have = actual_shown(component, "demo"), declared_shown(component, "demo")
+        report(want == have, f"{component} shows the tenant its services and kubeconfig, and hides the sheet credentials"
+               + ("" if want == have else f": charts make {want}, the definition shows {have}"))
+    victim = RD_DIR / "appdefs.yaml"
+    original = victim.read_text(encoding="utf-8")
+    try:
+        victim.write_text(original.replace("services: [-apiserver, -api]", "services: [-apiserver]", 1), encoding="utf-8")
+        run([sys.executable, str(TOOLS / "gen-appdefs.py"), str(RD_DIR)])
+        spoiled = actual_shown("sheeternetes-workbench", "demo") != declared_shown("sheeternetes-workbench", "demo")
+    finally:
+        victim.write_text(original, encoding="utf-8")
+        run([sys.executable, str(TOOLS / "gen-appdefs.py"), str(RD_DIR)])
+    report(spoiled, "mutation: a service left out of the definition is caught, in the workbench too")
+
+
 def main() -> None:
     print("Checks of the Sheeternetes catalog")
     check_index()
@@ -497,6 +590,7 @@ def main() -> None:
     check_values_vs_schema()
     check_components_declared_twice()
     check_metaapp()
+    check_tenant_view()
     check_orchestrator()
     check_pods()
     check_images()
